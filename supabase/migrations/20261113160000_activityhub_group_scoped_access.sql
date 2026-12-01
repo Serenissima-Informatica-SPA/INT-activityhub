@@ -34,7 +34,10 @@ using (
         access.access_scope = 'all'
         or (
           access.access_scope = 'DEV'
-          and name = 'DEV/activity-logs.json.gz'
+          and name in (
+            'DEV/activity-logs.json.gz',
+            'DEV/activity-revenue.json.gz'
+          )
         )
       )
   )
