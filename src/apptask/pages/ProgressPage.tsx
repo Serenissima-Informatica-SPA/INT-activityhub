@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx-js-style";
 import {
   dispatchSyncJobsWorkflowWithToken,
@@ -12,8 +12,8 @@ import {
 import type { Task } from "../types";
 import Icon from "../components/Icon";
 import { HOURS_PER_DAY, fmtEuro, fmtNum } from "../lib/planning";
-import { EconomicsStrip, EconomicsSummary, useJobEconomics } from "../JobEconomics";
-import { jobEconomicsKey } from "../lib/jobEconomics";
+import { EconomicsLine, EconomicsStrip, EconomicsSummary, useJobEconomics } from "../JobEconomics";
+import { jobEconomicsKey, numeric, planKey } from "../lib/jobEconomics";
 
 export interface PlanningJob {
   jobNo: string;
@@ -37,7 +37,9 @@ interface Props {
 
 interface JobLine {
   jobNo: string;
+  jobTaskNo: string;
   jobPlanNo: string;
+  unitPrice: number | null;
   customerName: string;
   division: string;
   mainDescription: string;
@@ -161,7 +163,6 @@ function Remaining({ sold, logged, sub, small }: { sold: number; logged: number;
 
 export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
   const [economicsVersion, setEconomicsVersion] = useState(0);
-  const economics = useJobEconomics(economicsVersion);
   const pageRef = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<JobLine[]>([]);
   const [loading, setLoading] = useState(true);
@@ -226,7 +227,9 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
           const enable = toNumber(row["Ore TA PL"]) + invoiced;
           return {
             jobNo,
+            jobTaskNo: String(row.JobTaskNo ?? ""),
             jobPlanNo: String(row.JobPlanNo || ""),
+            unitPrice: numeric(row["Unit Price"]),
             customerName: String(row["Customer Name"] || ""),
             division: String(row.Division || ""),
             mainDescription: String(row.job_description || ""),
@@ -350,6 +353,8 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
   }, [filteredLines, hideInvoiced, sortKey]);
 
   const visibleJobNos = useMemo(() => new Set(aggregates.map((a) => a.jobNo)), [aggregates]);
+  const economicLines = useMemo(() => filteredLines.filter(l => visibleJobNos.has(l.jobNo)), [filteredLines, visibleJobNos]);
+  const economics = useJobEconomics(economicsVersion, economicLines);
   const economicJobNumbers = useMemo(() => aggregates.map((job) => job.jobNo), [aggregates]);
   const visibleLinesCount = useMemo(() => filteredLines.filter((l) => visibleJobNos.has(l.jobNo)).length, [filteredLines, visibleJobNos]);
 
@@ -863,12 +868,15 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
                     </div>
                     {economics.status === "ready" && <EconomicsStrip value={economics.values.get(jobEconomicsKey(job.jobNo))} />}
                     {open &&
-                      detail.map((line) => {
+                      detail.map((line, index) => {
                         const lk = lineKeyOf(line);
+                        const ek = planKey(line.jobNo, line.jobTaskNo, line.jobPlanNo);
+                        const shared = !!ek && detail.slice(0, index).some(other => planKey(other.jobNo, other.jobTaskNo, other.jobPlanNo) === ek);
                         const lst = statusOf(line.soldHours, line.loggedHours);
                         const lrem = line.soldHours - line.loggedHours;
                         return (
-                          <div key={lk} className="pg-grid pg-line">
+                          <Fragment key={lk + "::" + index}>
+                          <div className="pg-grid pg-line">
                             <span />
                             <span className="pg-cell ui-mono" style={{ fontSize: 12.5, color: "var(--ink-2)", paddingLeft: 22 }}>riga {line.jobPlanNo || "—"}</span>
                             <div className="pg-cell" style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -897,6 +905,8 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
                               </button>
                             </div>
                           </div>
+                          {economics.status === "ready" && <EconomicsLine value={economics.lines.get(ek)} shared={shared} />}
+                          </Fragment>
                         );
                       })}
                   </div>
