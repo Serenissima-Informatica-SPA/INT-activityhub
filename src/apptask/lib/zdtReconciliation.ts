@@ -1,6 +1,7 @@
 import type { Member, Task } from "../types";
 import { TEAM_MEMBERS, canonicalTeamNameKey, teamGroupForName, resolveTeamMemberName } from "../../teamMembers";
 import type { CatalogJob } from "./sharedJobCatalog";
+import { activityResourceScope, isMariaVerzotto } from "./activityScope";
 import { addDays, formatDate, getHoursPerDay, isLeaveTask, isScheduled, isWorkingDay, parseDate } from "./planning";
 
 type Row = Record<string, unknown>;
@@ -13,7 +14,7 @@ export type TaskReconciliation = {
   zdtDays: Map<string, number>;
 };
 export type ZdtEntry = { memberId: string; job: string; description: string; day: string; hours: number; confirmed: number; task: string; plan: string; owner?: string };
-export type Reconciliation = { tasks: Map<string, TaskReconciliation>; entries: ZdtEntry[]; unresolvedResources: number };
+export type Reconciliation = { tasks: Map<string, TaskReconciliation>; entries: ZdtEntry[]; unresolvedResources: number; unclassifiedScope: number };
 
 const normalize = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -59,6 +60,8 @@ function descriptionsMatch(task: Task, description: string): boolean {
 // candidates remain visible for review and never silently merge.
 export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], catalog?: Map<string, CatalogJob> | null): Reconciliation {
   const byName = new Map<string, string[]>();
+  const scopedMemberIds = new Set(members.filter(isMariaVerzotto).map(m => m.id));
+  let unclassifiedScope = 0;
   for (const member of members) {
     const group = member.group === "bi" ? "BI" : member.group === "crm" ? "CRM" : undefined;
     const resolved = resolveTeamMemberName(member.name, group);
@@ -86,6 +89,12 @@ export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], cata
     const h = hours(row["Ore Loggate"] ?? row.Ore);
     if (!day || !h) continue;
     if (!ids || ids.length !== 1) { if (name) unknown.add(name); continue; }
+    if (scopedMemberIds.has(ids[0])) {
+      const scope = activityResourceScope(catalog, jobKey(row["Codice commessa"]),
+        lineCode(row["Codice task"]), lineCode(row["Numero riga commessa"]), String(row["Dettaglio attività"] ?? ""));
+      if (scope === "unknown") unclassifiedScope++;
+      if (scope !== "bi") continue;
+    }
     entries.push({ memberId: ids[0], job: jobKey(row["Codice commessa"]),
       description: String(row["Dettaglio attività"] ?? ""), day, hours: h,
       task: lineCode(row["Codice task"]), plan: lineCode(row["Numero riga commessa"]),
@@ -169,7 +178,7 @@ export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], cata
     }
     result.set(task.id, { status, matched, confirmed, remaining, zdtDays });
   }
-  return { tasks: result, entries, unresolvedResources: unknown.size };
+  return { tasks: result, entries, unresolvedResources: unknown.size, unclassifiedScope };
 }
 
 export function reconciledHoursForMonth(result: Reconciliation, tasks: Task[], memberId: string, month: string): number {

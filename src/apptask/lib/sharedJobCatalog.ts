@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getJobs } from "../api";
 
-export type CatalogLine = { task: string; row: string; description: string };
+export type CatalogLine = { task: string; row: string; description: string; resources?: string[] };
 export type CatalogJob = {
   code: string; customerCode: string; customerName: string; lines: CatalogLine[]; conflict: boolean;
 };
@@ -33,12 +33,16 @@ export function loadSharedJobCatalog(): Promise<Map<string, CatalogJob>> {
           if (!job.customerCode) job.customerCode = customerCode;
           if (!job.customerName) job.customerName = customerName;
         }
-        const line = { task: String(row.JobTaskNo ?? "").trim(), row: String(row.JobPlanNo ?? "").trim(),
-          description: String(row["Plan Description"] ?? "").trim() };
+        const resource = catalogCode(row["Resource No"]);
+        const line: CatalogLine = { task: String(row.JobTaskNo ?? "").trim(), row: String(row.JobPlanNo ?? "").trim(),
+          description: String(row["Plan Description"] ?? "").trim(), resources: resource ? [resource] : [] };
         const key = [line.task, line.row, line.description].join("|");
-        if (line.description && !lineKeys.get(code)!.has(key)) {
+        if ((line.description || (line.task && line.row)) && !lineKeys.get(code)!.has(key)) {
           lineKeys.get(code)!.add(key);
           job.lines.push(line);
+        } else if (resource) {
+          const existing = job.lines.find(l => [l.task, l.row, l.description].join("|") === key);
+          if (existing && !existing.resources?.includes(resource)) existing.resources = [...(existing.resources ?? []), resource];
         }
       }
       if (rows.length < size) break;

@@ -557,6 +557,9 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
         </div>
       </div>
 
+      {catalog && zdtState === "ready" && reconciliation.unclassifiedScope > 0 && <div className="ui-alert" style={{ marginBottom: 10 }}>
+        Maria Verzotto · {reconciliation.unclassifiedScope} righe ZDT nel feed senza un gruppo risorse NAV univoco. Le righe non sono incluse nel calendario BI fino alla verifica.
+      </div>}
       <ZdtReconciliationPanel result={reconciliation} tasks={tasks} members={members} memberIds={visibleIds}
         start={monthStartKey} end={monthEndKey} state={zdtState} onRefresh={() => setZdtVersion(v => v + 1)}
         onSelect={openTask} />
