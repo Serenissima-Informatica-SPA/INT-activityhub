@@ -12,6 +12,8 @@ import {
 import type { Task } from "../types";
 import Icon from "../components/Icon";
 import { HOURS_PER_DAY, fmtEuro, fmtNum } from "../lib/planning";
+import { EconomicsStrip, EconomicsSummary, useJobEconomics } from "../JobEconomics";
+import { jobEconomicsKey } from "../lib/jobEconomics";
 
 export interface PlanningJob {
   jobNo: string;
@@ -158,6 +160,8 @@ function Remaining({ sold, logged, sub, small }: { sold: number; logged: number;
 }
 
 export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
+  const [economicsVersion, setEconomicsVersion] = useState(0);
+  const economics = useJobEconomics(economicsVersion);
   const pageRef = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<JobLine[]>([]);
   const [loading, setLoading] = useState(true);
@@ -346,6 +350,7 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
   }, [filteredLines, hideInvoiced, sortKey]);
 
   const visibleJobNos = useMemo(() => new Set(aggregates.map((a) => a.jobNo)), [aggregates]);
+  const economicJobNumbers = useMemo(() => aggregates.map((job) => job.jobNo), [aggregates]);
   const visibleLinesCount = useMemo(() => filteredLines.filter((l) => visibleJobNos.has(l.jobNo)).length, [filteredLines, visibleJobNos]);
 
   const totals = useMemo(() => {
@@ -577,7 +582,7 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
           <button className="ui-btn icon" aria-label="Impostazioni sincronizzazione" aria-expanded={showSync} onClick={() => setShowSync((v) => !v)} title="Impostazioni sincronizzazione">
             <Icon name="gear" />
           </button>
-          <button className="ui-btn" onClick={refresh} disabled={refreshing}>
+          <button className="ui-btn" onClick={() => { setEconomicsVersion((v) => v + 1); void refresh(); }} disabled={refreshing}>
             <Icon name="refresh" /> {refreshing ? "Aggiornamento…" : "Aggiorna dati"}
           </button>
           <button className="ui-btn primary" onClick={exportExcel} disabled={exporting || loading}>
@@ -623,6 +628,8 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
           </div>
         ))}
       </section>
+
+      <EconomicsSummary state={economics} jobNumbers={economicJobNumbers} />
 
       <section className="ui-card ui-card-pad" aria-label="Filtri" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "14px 16px" }}>
         <div className="ui-row" style={{ gap: 12 }}>
@@ -854,6 +861,7 @@ export default function ProgressPage({ tasks, onCreateTaskFromJob }: Props) {
                         </button>
                       </div>
                     </div>
+                    {economics.status === "ready" && <EconomicsStrip value={economics.values.get(jobEconomicsKey(job.jobNo))} />}
                     {open &&
                       detail.map((line) => {
                         const lk = lineKeyOf(line);
