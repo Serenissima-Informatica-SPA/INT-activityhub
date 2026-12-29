@@ -21,6 +21,8 @@ import {
   type MemberStat
 } from "../lib/planning";
 import { computeJobPlanning, normalizeJobNo, useJobBudgets } from "../lib/jobBudgets";
+import { useSharedJobCatalog } from "../lib/sharedJobCatalog";
+import { useZdtReconciliation } from "../lib/useZdtReconciliation";
 
 type Group = "bi" | "crm" | "all";
 type Period = "month" | "quarter" | "year";
@@ -150,6 +152,10 @@ export default function StatsPage({ tasks, members }: Props) {
   const [breakdown, setBreakdown] = useState<"client" | "job">("client");
   const [tip, setTip] = useState<Tip>(null);
   const { budgets } = useJobBudgets();
+  const { catalog } = useSharedJobCatalog();
+  const { reconciliation, state: zdtState } = useZdtReconciliation(tasks, members, catalog);
+  const jobPlan = useMemo(() => computeJobPlanning(budgets, tasks, today,
+    zdtState === "ready" ? reconciliation : undefined), [budgets, tasks, today, zdtState, reconciliation]);
 
   const tipProps = (lines: string[]) => ({
     tabIndex: 0,
@@ -234,10 +240,14 @@ export default function StatsPage({ tasks, members }: Props) {
   }, [tasks, todayKey, today, visibleIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const unscheduled = useMemo(() => tasks.filter((t) => !isScheduled(t) && !isLeaveTask(t) && t.status !== "done" && inScope(t)), [tasks, visibleIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const jobsOver = useMemo(() => {
-    const plan = computeJobPlanning(budgets, tasks);
     const jobsOfGroup = new Set(tasks.filter((t) => t.assigneeId && visibleIds.has(t.assigneeId)).map((t) => normalizeJobNo(t.commessa)));
-    return Array.from(plan.values()).filter((j) => j.over && jobsOfGroup.has(normalizeJobNo(j.jobNo))).sort((a, b) => a.available - b.available);
-  }, [budgets, tasks, visibleIds]);
+    if (zdtState === "ready") {
+      for (const entry of reconciliation.entries) {
+        if (entry.day > todayKey && visibleIds.has(entry.memberId)) jobsOfGroup.add(normalizeJobNo(entry.job));
+      }
+    }
+    return Array.from(jobPlan.values()).filter((j) => j.over && jobsOfGroup.has(normalizeJobNo(j.jobNo))).sort((a, b) => a.available - b.available);
+  }, [jobPlan, tasks, visibleIds, reconciliation, zdtState, todayKey]);
   const next4 = useMemo(() => {
     const s = new Date(today);
     const e = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 27);
@@ -283,7 +293,6 @@ export default function StatsPage({ tasks, members }: Props) {
   }, [tasks, visibleMembers, year, today]);
 
   // ---------- dove va il tempo ----------
-  const jobPlan = useMemo(() => computeJobPlanning(budgets, tasks), [budgets, tasks]);
   const parts = useMemo(() => {
     const map = new Map<string, { key: string; label: string; sub: string; hours: number }>();
     for (const t of tasks) {
@@ -606,10 +615,10 @@ export default function StatsPage({ tasks, members }: Props) {
             detail={unscheduled.slice(0, 3).map((t) => t.client || t.description).join(" · ")}
           />
           <Signal
-            tone={!budgets ? "info" : jobsOver.length ? "danger" : "ok"}
+            tone={!budgets || zdtState !== "ready" ? "info" : jobsOver.length ? "danger" : "ok"}
             icon={jobsOver.length ? "alert" : "check"}
             title={!budgets ? "Carico i budget delle commesse…" : jobsOver.length ? `${jobsOver.length} ${jobsOver.length === 1 ? "commessa pianificata" : "commesse pianificate"} oltre il venduto` : "Nessuna commessa oltre il venduto"}
-            detail={jobsOver.slice(0, 3).map((j) => `${j.customer || j.jobNo} +${fmtNum(-j.available, 0)} h`).join(" · ")}
+            detail={[zdtState !== "ready" ? "Stima provvisoria: solo AppTask (ZDT non disponibile)." : "", ...jobsOver.slice(0, 3).map((j) => `${j.customer || j.jobNo} +${fmtNum(-j.available, 0)} h`)].filter(Boolean).join(" · ")}
           />
           <Signal
             tone="info"
@@ -737,7 +746,7 @@ export default function StatsPage({ tasks, members }: Props) {
               <span className="ui-num" style={{ fontSize: 13, fontWeight: 600, textAlign: "right" }}>{fmtNum(r.hours, 0)} h</span>
               <span className="ui-num ui-muted" style={{ fontSize: 12.5, textAlign: "right" }}>{fmtNum(share, 0)}%</span>
               {breakdown === "job" && (
-                <span className="ui-num" style={{ fontSize: 12.5, textAlign: "right", color: job?.over ? "#9E2408" : "var(--ink-2)", fontWeight: job?.over ? 600 : 400 }}>
+                <span title={zdtState !== "ready" ? "Stima provvisoria: solo AppTask" : "Budget riconciliato con ZDT"} className="ui-num" style={{ fontSize: 12.5, textAlign: "right", color: job?.over ? "#9E2408" : "var(--ink-2)", fontWeight: job?.over ? 600 : 400 }}>
                   {!job ? <span className="ui-muted">budget n.d.</span> : job.over ? `▲ oltre di ${fmtNum(-job.available, 0)} h` : `${fmtNum(job.available, 0)} h residue`}
                 </span>
               )}

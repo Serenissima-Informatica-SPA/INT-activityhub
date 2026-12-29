@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { createTask, deleteTask, updateTask } from "../api";
-import { getActivityLogs } from "../../api";
 import { teamGroupForName } from "../../teamMembers";
-import { reconcileZdt, reconciledHoursForMonth, reconciliationLabels, reconciliationColors } from "../lib/zdtReconciliation";
+import { reconciledHoursForMonth, reconciliationLabels, reconciliationColors } from "../lib/zdtReconciliation";
 import { dailyReconciledLoad, zdtDisplayItems, zdtTimelineBars, zdtStateLabel, zdtStyle, type ZdtDisplayItem, type ZdtBar } from "../lib/zdtTimeline";
 import type { Member, Task, TaskStatus } from "../types";
 import TaskDetailModal from "../TaskDetailModal";
@@ -15,6 +14,7 @@ import WeeklyCapacityView from "../WeeklyCapacityView";
 import { defaultWeek, weekMonday } from "../lib/weekCapacity";
 import { catalogCode, useSharedJobCatalog } from "../lib/sharedJobCatalog";
 import Icon, { GripIcon } from "../components/Icon";
+import { useZdtReconciliation } from "../lib/useZdtReconciliation";
 import { computeJobPlanning, normalizeJobNo, useJobBudgets, type JobPlanning } from "../lib/jobBudgets";
 import {
   HOURS_PER_DAY,
@@ -100,20 +100,11 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [zdtRows, setZdtRows] = useState<Record<string, unknown>[]>([]);
-  const [zdtState, setZdtState] = useState<"loading" | "ready" | "error">("loading");
   const [zdtVersion, setZdtVersion] = useState(0);
   const [selectedZdt, setSelectedZdt] = useState<ZdtDisplayItem[] | null>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    setZdtState("loading");
-    getActivityLogs().then(rows => {
-      if (active) { setZdtRows(rows); setZdtState("ready"); }
-    }).catch(() => { if (active) setZdtState("error"); });
-    return () => { active = false; };
-  }, [zdtVersion]);
+  const { reconciliation, state: zdtState } = useZdtReconciliation(tasks, members, catalog, zdtVersion);
 
   const todayKey = formatDate(new Date());
   const { start: monthStart, end: monthEnd } = monthBounds(month);
@@ -154,7 +145,6 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const visibleIds = useMemo(() => new Set(visibleMembers.map((m) => m.id)), [visibleMembers]);
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
-  const reconciliation = useMemo(() => reconcileZdt(tasks, members, zdtRows, catalog), [tasks, members, zdtRows, catalog]);
   const zdtItems = useMemo(() => zdtState === "ready"
     ? zdtDisplayItems(reconciliation, visibleIds, monthStartKey, monthEndKey, todayKey) : [],
     [reconciliation, visibleIds, monthStartKey, monthEndKey, todayKey, zdtState]);
@@ -223,7 +213,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   // Collegamento con le commesse: venduto, loggato e ore nei task aperti
   const { budgets, error: budgetsError } = useJobBudgets();
   const jobPlanning = useMemo(() => computeJobPlanning(budgets, tasks, new Date(),
-    zdtState === "ready" ? reconciliation.entries : []), [budgets, tasks, zdtState, reconciliation]);
+    zdtState === "ready" ? reconciliation : undefined), [budgets, tasks, zdtState, reconciliation]);
   const jobOf = (t: Task) => jobPlanning.get(normalizeJobNo(t.commessa));
 
   // ---------- Timeline: posizionamento barre e corsie ----------
