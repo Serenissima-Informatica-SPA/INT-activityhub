@@ -222,7 +222,8 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
 
   // Collegamento con le commesse: venduto, loggato e ore nei task aperti
   const { budgets, error: budgetsError } = useJobBudgets();
-  const jobPlanning = useMemo(() => computeJobPlanning(budgets, tasks), [budgets, tasks]);
+  const jobPlanning = useMemo(() => computeJobPlanning(budgets, tasks, new Date(),
+    zdtState === "ready" ? reconciliation.entries : []), [budgets, tasks, zdtState, reconciliation]);
   const jobOf = (t: Task) => jobPlanning.get(normalizeJobNo(t.commessa));
 
   // ---------- Timeline: posizionamento barre e corsie ----------
@@ -799,15 +800,24 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
             const item = selectedZdt[0];
             const total = selectedZdt.reduce((n, d) => n + d.hours, 0);
             const confirmed = selectedZdt.reduce((n, d) => n + d.confirmed, 0);
+            const dates = [...new Set(selectedZdt.map(d => d.day))].sort();
+            const job = jobPlanning.get(normalizeJobNo(item.job)) ?? null;
             return <section className="ui-card ui-card-pad" style={{ display: "grid", gap: 10 }}>
               <div className="ui-row" style={{ justifyContent: "space-between" }}>
                 <h2 className="ui-h2">Attività ZDT</h2>
                 <button className="ui-btn sm" onClick={() => setSelectedZdt(null)}>Chiudi</button>
               </div>
               <span className="ui-pill" style={{ background: zdtStyle[item.state].bg, color: zdtStyle[item.state].fg, justifySelf: "start" }}>{zdtStateLabel[item.state]}</span>
-              <strong>{memberById.get(item.memberId)?.name} · {item.job}</strong>
-              <span>{catalog?.get(catalogCode(item.job))?.customerName || "Cliente da verificare"}</span>
-              <span>{fmtNum(total, 2)} h · {fmtNum(confirmed, 2)} h confermate</span>
+              <span className="ui-tag" style={{ justifySelf: "start" }}>{item.job}</span>
+              <strong>{item.description}</strong>
+              <span className="ui-muted">{catalog?.get(catalogCode(item.job))?.customerName || job?.customer || "Cliente da verificare"}</span>
+              <div className="ui-grid2">
+                <Field label="Risorsa" value={memberById.get(item.memberId)?.name || "—"} />
+                <Field label="Periodo" value={dates.length > 1 ? shortRange(dates[0], dates[dates.length - 1]) : dates[0]} />
+                <Field label="Ore ZDT" value={`${fmtNum(total, 2)} h`} />
+                <Field label="Ore confermate" value={`${fmtNum(confirmed, 2)} h`} />
+              </div>
+              {item.job && <JobBox commessa={item.job} job={job} state={budgets ? "ready" : budgetsError ? "error" : "loading"} />}
               <div className="ui-muted" style={{ fontSize: 12, display: "grid", gap: 3 }}>
                 {selectedZdt.map(d => <span key={d.id}>{d.day} · {fmtNum(d.hours, 2)} h · {d.description}</span>)}
               </div>

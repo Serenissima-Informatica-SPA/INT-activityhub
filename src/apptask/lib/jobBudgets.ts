@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { getJobs } from "../api";
 import type { Task } from "../types";
 import { getTaskHoursInRange, isLeaveTask, isScheduled, parseDate } from "./planning";
+import { formatDate } from "./planning";
+import type { ZdtEntry } from "./zdtReconciliation";
 
 /** Totali di una commessa dai dati di avanzamento (tutte le righe, escluse le trasferte). */
 export type JobBudget = {
@@ -82,7 +84,7 @@ export function useJobBudgets() {
 }
 
 /** Incrocia il budget di ogni commessa con le ore dei task pianificati sul calendario. */
-export function computeJobPlanning(budgets: Map<string, JobBudget> | null, tasks: Task[], today: Date = new Date()): Map<string, JobPlanning> {
+export function computeJobPlanning(budgets: Map<string, JobBudget> | null, tasks: Task[], today: Date = new Date(), zdt: ZdtEntry[] = []): Map<string, JobPlanning> {
   const out = new Map<string, JobPlanning>();
   if (!budgets) return out;
   const from = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -97,6 +99,19 @@ export function computeJobPlanning(budgets: Map<string, JobBudget> | null, tasks
     if (t.status !== "done") {
       if (!isScheduled(t)) p.open += h; // non ancora in calendario: tutto da svolgere
       else if (parseDate(t.endDate) >= from) p.open += getTaskHoursInRange(t, from, parseDate(t.endDate));
+    }
+    planned.set(key, p);
+  }
+  // Future ZDT entries without an AppTask owner are additional planned work.
+  // Linked entries are already represented by their AppTask proposal.
+  const todayKey = formatDate(today);
+  for (const entry of zdt) {
+    const key = normalizeJobNo(entry.job);
+    if (!key || !budgets.has(key)) continue;
+    const p = planned.get(key) ?? { open: 0, total: 0 };
+    if (!entry.owner && entry.day > todayKey) {
+      p.open += entry.hours;
+      p.total += entry.hours;
     }
     planned.set(key, p);
   }
