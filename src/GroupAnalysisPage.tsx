@@ -198,7 +198,7 @@ export default function GroupAnalysisPage({ lockedGroup }: { lockedGroup?: TeamG
     let belowPersonDays = 0;
     const monthDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     for (const person of memberNames) {
-      const personKey = normalize(person);
+      const personKey = canonicalTeamNameKey(person);
       const first = firstByPerson.get(personKey);
       if (!first) continue;
       for (let dayNumber = 1; dayNumber <= monthDays; dayNumber++) {
