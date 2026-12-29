@@ -1,6 +1,7 @@
 import type { Member, Task, TodoItem } from "./types";
 import { mockJobs } from "./mockJobs";
 import { supabase } from "./supabaseClient";
+import { getNavJobs } from "../api";
 
 const RAW_API_BASE = (((import.meta as any)?.env?.VITE_API_BASE || "/api") as string).trim();
 const API_BASE = RAW_API_BASE.endsWith("/") ? RAW_API_BASE.slice(0, -1) : RAW_API_BASE;
@@ -18,6 +19,7 @@ const ALLOW_STATIC_JOBS_FALLBACK =
 const JOBS_REMOTE_URL = ((import.meta.env.VITE_JOBS_URL as string | undefined) || "").trim();
 const BASE_URL = ((import.meta as any)?.env?.BASE_URL || "/") as string;
 let jobsCache: any[] | null = null;
+let jobsLoading: Promise<any[]> | null = null;
 
 function getJobsSourceUrl(): string {
   return JOBS_REMOTE_URL || "https://lotgio.github.io/INT-APPTASKBI/jobs.json";
@@ -86,8 +88,19 @@ function filterAndPaginateJobs(jobs: any[], options?: { limit?: number; offset?:
   return filtered.slice(offset, offset + limit);
 }
 
-async function loadPublishedJobs(): Promise<any[]> {
+function loadPublishedJobs(): Promise<any[]> {
+  if (jobsCache) return Promise.resolve(jobsCache);
+  if (!jobsLoading) jobsLoading = loadPublishedJobsUncached().finally(() => { jobsLoading = null; });
+  return jobsLoading;
+}
+
+async function loadPublishedJobsUncached(): Promise<any[]> {
   if (jobsCache) return jobsCache;
+
+  if (!USE_LOCAL_STORAGE) {
+    jobsCache = await getNavJobs();
+    return jobsCache;
+  }
 
   const url = getJobsSourceUrl();
   const response = await fetch(url, { cache: "no-store" });

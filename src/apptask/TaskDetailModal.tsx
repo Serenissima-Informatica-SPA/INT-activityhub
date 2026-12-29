@@ -1,12 +1,6 @@
-import { useEffect, useState } from "react";
-import { getJobs } from "./api";
+import { useState } from "react";
+import SharedJobPicker, { resolveCatalogTask } from "./SharedJobPicker";
 import type { Task, TaskStatus, Member } from "./types";
-
-type JobOption = {
-  jobNo: string;
-  customerName: string;
-  planDescription: string;
-};
 
 interface Props {
   task: Task;
@@ -29,61 +23,6 @@ function isLeaveTask(task: Task): boolean {
 export default function TaskDetailModal({ task, members, onSave, onDelete, onClose }: Props) {
   const [draft, setDraft] = useState(task);
   const [error, setError] = useState<string | null>(null);
-  const [jobSearch, setJobSearch] = useState("");
-  const [jobOptions, setJobOptions] = useState<JobOption[]>([]);
-  const [loadingJobs, setLoadingJobs] = useState(false);
-
-  useEffect(() => {
-    const query = jobSearch.trim();
-
-    if (query.length < 2) {
-      setJobOptions([]);
-      return;
-    }
-
-    const timer = window.setTimeout(async () => {
-      try {
-        setLoadingJobs(true);
-        // Disabilita i filtri di esclusione per includere tutte le commesse
-        const jobs = await getJobs({
-          limit: 100,
-          search: query,
-          excludeTrasferta: false,
-          excludeMatching: false
-        });
-        const mapped: JobOption[] = jobs
-          .map((job: any) => ({
-            jobNo: String(job.JobNo || "").trim(),
-            customerName: String(job["Customer Name"] || "").trim(),
-            planDescription: String(job["Plan Description"] || "").trim()
-          }))
-          .filter((job: JobOption) => job.jobNo.length > 0);
-        setJobOptions(mapped);
-      } catch {
-        setJobOptions([]);
-      } finally {
-        setLoadingJobs(false);
-      }
-    }, 300);
-
-    return () => window.clearTimeout(timer);
-  }, [jobSearch]);
-
-  const handleSelectOpenJob = (selectedKey: string) => {
-    if (!selectedKey) return;
-    const selected = jobOptions.find(
-      (job) => `${job.jobNo}||${job.planDescription}||${job.customerName}` === selectedKey
-    );
-    if (!selected) return;
-
-    setDraft((prev) => ({
-      ...prev,
-      commessa: selected.jobNo,
-      client: selected.customerName || prev.client,
-      description: selected.planDescription || prev.description
-    }));
-  };
-
   const handleSave = async () => {
     setError(null);
 
@@ -94,7 +33,7 @@ export default function TaskDetailModal({ task, members, onSave, onDelete, onClo
     }
 
     try {
-      onSave(draft);
+      onSave(await resolveCatalogTask(draft, task.commessa));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Errore salvataggio");
     }
@@ -113,32 +52,10 @@ export default function TaskDetailModal({ task, members, onSave, onDelete, onClo
         {error && <div className="alert">{error}</div>}
 
         <div className="modal-body">
-          <label>
-            Cerca commessa aperta
-            <input
-              value={jobSearch}
-              onChange={(e) => setJobSearch(e.target.value)}
-              placeholder="Digita almeno 2 caratteri (numero, cliente, descrizione)"
-            />
-            {loadingJobs && <small style={{ color: "#64748b" }}>Ricerca commesse...</small>}
-          </label>
-
-          {jobOptions.length > 0 && (
-            <label>
-              Seleziona da elenco
-              <select defaultValue="" onChange={(e) => handleSelectOpenJob(e.target.value)}>
-                <option value="">Scegli una commessa aperta</option>
-                {jobOptions.map((job) => (
-                  <option
-                    key={`${job.jobNo}-${job.planDescription}-${job.customerName}`}
-                    value={`${job.jobNo}||${job.planDescription}||${job.customerName}`}
-                  >
-                    {job.jobNo} — {job.planDescription || "Descrizione non disponibile"} ({job.customerName || "Cliente non disponibile"})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <SharedJobPicker value={draft.commessa} onSelect={(job, line) => setDraft(prev => ({
+            ...prev, commessa: job.code, client: job.customerName,
+            description: line?.description || ""
+          }))} />
 
           <label>
             Numero commessa

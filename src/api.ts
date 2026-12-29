@@ -49,6 +49,11 @@ export async function getActivityRevenue(): Promise<Record<string, unknown>[]> {
   return Array.isArray(payload) ? payload : [];
 }
 
+export async function getNavJobs(): Promise<Record<string, unknown>[]> {
+  const payload = await loadPrivateJson<Record<string, unknown>[] | { data: Record<string, unknown>[] }>("jobs.json.gz");
+  return Array.isArray(payload) ? payload : (payload.data || []);
+}
+
 function getJobsSourceUrl(): string {
   return JOBS_REMOTE_URL || "./jobs.json";
 }

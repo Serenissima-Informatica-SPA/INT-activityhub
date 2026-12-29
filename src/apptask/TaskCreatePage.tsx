@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createMember, createTask } from "./api";
 import type { Member, Task } from "./types";
+import SharedJobPicker, { resolveCatalogTask } from "./SharedJobPicker";
 
 interface Props {
   members: Member[];
@@ -28,8 +29,9 @@ export default function TaskCreatePage({ members, onTaskCreated, onSwitchPage }:
     setError(null);
 
     try {
+      const resolved = await resolveCatalogTask(taskDraft);
       const created = await createTask({
-        ...taskDraft,
+        ...resolved,
         hours: Number(taskDraft.hours),
         id: manualId || undefined
       });
@@ -73,6 +75,9 @@ export default function TaskCreatePage({ members, onTaskCreated, onSwitchPage }:
         <section className="panel">
           <h2>Nuovo task</h2>
           <form className="form" onSubmit={handleCreateTask}>
+            <SharedJobPicker value={taskDraft.commessa} onSelect={(job, line) => setTaskDraft(prev => ({
+              ...prev, commessa: job.code, client: job.customerName, description: line?.description || ""
+            }))} />
             <label>
               ID task (opzionale)
               <input

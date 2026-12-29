@@ -1,5 +1,6 @@
 import type { Member, Task } from "../types";
 import { TEAM_MEMBERS } from "../../teamMembers";
+import type { CatalogJob } from "./sharedJobCatalog";
 import { addDays, formatDate, getHoursPerDay, isLeaveTask, isScheduled, isWorkingDay, parseDate } from "./planning";
 
 type Row = Record<string, unknown>;
@@ -11,13 +12,14 @@ export type TaskReconciliation = {
   remaining: Map<string, number>;
   zdtDays: Map<string, number>;
 };
-export type ZdtEntry = { memberId: string; job: string; description: string; day: string; hours: number; confirmed: number; owner?: string };
+export type ZdtEntry = { memberId: string; job: string; description: string; day: string; hours: number; confirmed: number; task: string; plan: string; owner?: string };
 export type Reconciliation = { tasks: Map<string, TaskReconciliation>; entries: ZdtEntry[]; unresolvedResources: number };
 
 const normalize = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const nameKey = (v: unknown) => normalize(v).split(" ").filter(Boolean).sort().join(" ");
 const jobKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
+const lineCode = (v: unknown) => jobKey(v).replace(/^(\d+)\.0+$/, "$1");
 function hours(v: unknown): number {
   if (typeof v === "number") return Number.isFinite(v) ? Math.max(0, v) : 0;
   const raw = String(v ?? "").trim().replace(",", ".");
@@ -55,7 +57,7 @@ function descriptionsMatch(task: Task, description: string): boolean {
 
 // Only an exact resource/job/activity match may consume a proposal. Ambiguous
 // candidates remain visible for review and never silently merge.
-export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[]): Reconciliation {
+export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], catalog?: Map<string, CatalogJob> | null): Reconciliation {
   const byName = new Map<string, string[]>();
   for (const member of members) {
     const key = nameKey(member.name);
@@ -82,6 +84,7 @@ export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[]): Rec
     if (!ids || ids.length !== 1) { if (name) unknown.add(name); continue; }
     entries.push({ memberId: ids[0], job: jobKey(row["Codice commessa"]),
       description: String(row["Dettaglio attività"] ?? ""), day, hours: h,
+      task: lineCode(row["Codice task"]), plan: lineCode(row["Numero riga commessa"]),
       confirmed: Math.min(h, hours(row["Ore Confermate"])) });
   }
   const eligible = tasks.filter(t => t.assigneeId && isScheduled(t) && !isLeaveTask(t));
@@ -97,12 +100,18 @@ export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[]): Rec
   for (const task of eligible) {
     const start = addDays(task.startDate!, -7), end = addDays(task.endDate!, 7);
     const job = jobKey(task.commessa);
+    const navLines = catalog?.get(job)?.lines.filter(line => normalize(line.description) === normalize(task.description)) ?? [];
+    const navKeys = new Set(navLines.filter(line => lineCode(line.task) && lineCode(line.row))
+      .map(line => lineCode(line.task) + "|" + lineCode(line.row)));
+    const navKey = navKeys.size === 1 ? [...navKeys][0] : "";
     const hits: number[] = [];
     for (const i of byMemberJob.get(task.assigneeId + "|" + job) ?? []) {
       const entry = entries[i];
       if (!job || entry.day < start || entry.day > end) continue;
       nearby.add(task.id);
-      if (!descriptionsMatch(task, entry.description)) continue;
+      if (entry.task && entry.plan && navKey) {
+        if (entry.task + "|" + entry.plan !== navKey) continue;
+      } else if (!descriptionsMatch(task, entry.description)) continue;
       hits.push(i);
       owners.set(i, [...(owners.get(i) ?? []), task.id]);
     }

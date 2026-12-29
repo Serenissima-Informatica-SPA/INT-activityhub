@@ -9,6 +9,8 @@ import type { Member, Task, TaskStatus } from "../types";
 import TaskDetailModal from "../TaskDetailModal";
 import TaskCreateModal from "../TaskCreateModal";
 import ZdtReconciliationPanel from "../ZdtReconciliationPanel";
+import SharedCatalogPanel from "../SharedCatalogPanel";
+import { catalogCode, useSharedJobCatalog } from "../lib/sharedJobCatalog";
 import Icon, { GripIcon } from "../components/Icon";
 import { computeJobPlanning, normalizeJobNo, useJobBudgets, type JobPlanning } from "../lib/jobBudgets";
 import {
@@ -82,6 +84,9 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   });
   const [group, setGroup] = useState<Group>("bi");
   const [view, setView] = useState<View>("timeline");
+  const [compactZdt, setCompactZdt] = useState(true);
+  const [sourceView, setSourceView] = useState<"both" | "zdt" | "apptask">("both");
+  const { catalog, error: catalogError, retry: retryCatalog } = useSharedJobCatalog();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -123,11 +128,14 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const visibleIds = useMemo(() => new Set(visibleMembers.map((m) => m.id)), [visibleMembers]);
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
-  const reconciliation = useMemo(() => reconcileZdt(tasks, members, zdtRows), [tasks, members, zdtRows]);
+  const reconciliation = useMemo(() => reconcileZdt(tasks, members, zdtRows, catalog), [tasks, members, zdtRows, catalog]);
   const zdtItems = useMemo(() => zdtState === "ready"
     ? zdtDisplayItems(reconciliation, visibleIds, monthStartKey, monthEndKey, todayKey) : [],
     [reconciliation, visibleIds, monthStartKey, monthEndKey, todayKey, zdtState]);
-  const zdtBars = useMemo(() => zdtTimelineBars(zdtItems, dayKeys), [zdtItems, dayKeys]);
+  const zdtBars = useMemo(() => zdtTimelineBars(sourceView === "apptask" ? [] : zdtItems, dayKeys, compactZdt), [zdtItems, dayKeys, compactZdt, sourceView]);
+  const visibleCodes = useMemo(() => [...zdtItems.map(item => item.job), ...tasks.filter(t =>
+    !!t.assigneeId && visibleIds.has(t.assigneeId) && isScheduled(t) && t.startDate <= monthEndKey && t.endDate >= monthStartKey && !isLeaveTask(t)
+  ).map(t => t.commessa)], [zdtItems, tasks, visibleIds, monthStartKey, monthEndKey]);
   const dailyLoad = useMemo(() => zdtState === "ready"
     ? dailyReconciledLoad(reconciliation, tasks, visibleIds, monthStartKey, monthEndKey, dayKeys)
     : { load: new Map<string, number>(), leave: new Map<string, number>() },
@@ -214,7 +222,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
 
   const rows = useMemo(() => {
     return visibleMembers.map((member) => {
-      const own = monthTasks.filter((t) => t.assigneeId === member.id);
+      const own = sourceView === "zdt" ? [] : monthTasks.filter((t) => t.assigneeId === member.id);
       const placed = own
         .map((t) => {
           let first = dayKeys.findIndex((k) => k >= t.startDate!);
@@ -252,7 +260,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
       const lanes = Math.max(1, ...placed.map(p => p.lane + 1), ...operational.map(p => p.lane + 1));
       return { member, bars: placed, operational, lanes };
     });
-  }, [visibleMembers, monthTasks, dayKeys, monthStartKey, monthEndKey, zdtBars]);
+  }, [visibleMembers, monthTasks, dayKeys, monthStartKey, monthEndKey, zdtBars, sourceView]);
 
   const legendClients = useMemo(() => {
     const set = new Set<string>();
@@ -270,7 +278,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
       const date = new Date(month.getFullYear(), month.getMonth(), i - offset + 1);
       const key = formatDate(date);
       const inMonth = date.getMonth() === month.getMonth();
-      const dayTasks = tasks.filter(
+      const dayTasks = sourceView === "zdt" ? [] : tasks.filter(
         (t) =>
           isScheduled(t) &&
           t.startDate <= key &&
@@ -279,7 +287,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
       );
       return { date, key, inMonth, off: !isWorkingDay(date), tasks: dayTasks };
     });
-  }, [tasks, month, monthStart, monthEnd, visibleIds]);
+  }, [tasks, month, monthStart, monthEnd, visibleIds, sourceView]);
 
   // ---------- Aggiornamenti ----------
   const applyUpdate = async (id: string, patch: Partial<Task>, okMessage?: string) => {
@@ -430,6 +438,10 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
           <h1 className="ui-title">Calendario risorse</h1>
         </div>
         <div className="ui-row">
+          <div className="ui-seg" role="group" aria-label="Fonte visualizzata">
+            {([["both", "Entrambi"], ["zdt", "ZDT"], ["apptask", "AppTask"]] as const).map(([v, label]) =>
+              <button key={v} aria-pressed={sourceView === v} onClick={() => setSourceView(v)}>{label}</button>)}
+          </div>
           <button className="ui-btn" onClick={exportPdf} disabled={exporting}>
             <Icon name="download" /> {exporting ? "Esportazione…" : "Esporta PDF"}
           </button>
@@ -510,12 +522,17 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
             <button aria-pressed={view === "timeline"} onClick={() => setView("timeline")}>Timeline</button>
             <button aria-pressed={view === "month"} onClick={() => setView("month")}>Mese</button>
           </div>
+          {view === "timeline" && <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13 }}>
+            <input type="checkbox" checked={compactZdt} onChange={e => setCompactZdt(e.target.checked)} />
+            Raggruppa ZDT per commessa
+          </label>}
         </div>
       </div>
 
       <ZdtReconciliationPanel result={reconciliation} tasks={tasks} members={members} memberIds={visibleIds}
         start={monthStartKey} end={monthEndKey} state={zdtState} onRefresh={() => setZdtVersion(v => v + 1)}
         onSelect={openTask} />
+      <SharedCatalogPanel catalog={catalog} error={catalogError} retry={retryCatalog} visibleCodes={visibleCodes} />
 
       <div className="cal-body">
         <div className="cal-main">
@@ -598,7 +615,9 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
 
                           {bars.map(({ task, first, last, lane, clipL, clipR }) => {
                             const leave = isLeaveTask(task);
-                            const c = clientColor(task.client);
+                            const canonical = catalog?.get(catalogCode(task.commessa));
+                            const client = canonical && !canonical.conflict ? canonical.customerName : task.client;
+                            const c = clientColor(client);
                             const isSel = selectedId === task.id;
                             const rec = reconciliation.tasks.get(task.id);
                             const radius = `${clipL ? 0 : 7}px ${clipR ? 0 : 7}px ${clipR ? 0 : 7}px ${clipL ? 0 : 7}px`;
@@ -632,7 +651,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                                   <span className="tl-bar-h">{fmtNum(task.hours)}h</span>
                                 ) : (
                                   <>
-                                    <span className="tl-bar-t">{task.client}</span>
+                                    <span className="tl-bar-t">AppTask · {client}</span>
                                     <span className="tl-bar-s">{task.description}</span>
                                     <span className="tl-bar-h">{fmtNum(task.hours)}h</span>
                                   </>
@@ -649,13 +668,15 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                           {operational.map(bar => {
                             const item = bar.items[0];
                             const c = zdtStyle[item.state];
+                            const job = catalog?.get(catalogCode(item.job));
                             const total = bar.items.reduce((sum, d) => sum + d.hours, 0);
                             return <button key={bar.id} className="tl-bar" onClick={() => openZdt(bar.items)}
-                              title={zdtStateLabel[item.state] + " · " + item.job + " · " + item.description + " · " + fmtNum(total, 2) + " h"}
+                              title={zdtStateLabel[item.state] + " · " + item.job + " · " + (job?.customerName || "") + " · " + fmtNum(total, 2) + " h"}
                               style={{ gridColumn: (bar.first + 2) + " / span " + (bar.last - bar.first + 1), gridRow: bar.lane + 1,
                                 background: c.bg, color: c.fg, border: "1px solid " + c.border, cursor: "pointer" }}>
                               <span className="tl-bar-t">ZDT · {item.job || "Attività"}</span>
-                              {bar.last > bar.first && <span className="tl-bar-s">{item.description}</span>}
+                              <span className="tl-bar-s">{job?.customerName || "Cliente da verificare"}</span>
+                              {!compactZdt && <span className="tl-bar-s">{item.description}</span>}
                               <span className="tl-bar-h">{fmtNum(total, 2)} h</span>
                             </button>;
                           })}
@@ -726,7 +747,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                               </button>
                             );
                           })}
-                          {(zdtByDay.get(cell.key) ?? []).map(item => <button key={item.id} className="mv-chip"
+                          {(sourceView === "apptask" ? [] : zdtByDay.get(cell.key) ?? []).map(item => <button key={item.id} className="mv-chip"
                             onClick={() => openZdt([item])} title={zdtStateLabel[item.state] + " · " + item.description}
                             style={{ background: zdtStyle[item.state].bg, color: zdtStyle[item.state].fg, border: "1px solid " + zdtStyle[item.state].border }}>
                             <span style={{ fontWeight: 600, fontSize: 10.5, flex: "none" }}>ZDT</span>
@@ -755,13 +776,14 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
               </div>
               <span className="ui-pill" style={{ background: zdtStyle[item.state].bg, color: zdtStyle[item.state].fg, justifySelf: "start" }}>{zdtStateLabel[item.state]}</span>
               <strong>{memberById.get(item.memberId)?.name} · {item.job}</strong>
-              <span>{item.description}</span>
+              <span>{catalog?.get(catalogCode(item.job))?.customerName || "Cliente da verificare"}</span>
               <span>{fmtNum(total, 2)} h · {fmtNum(confirmed, 2)} h confermate</span>
               <div className="ui-muted" style={{ fontSize: 12, display: "grid", gap: 3 }}>
-                {selectedZdt.map(d => <span key={d.id}>{d.day} · {fmtNum(d.hours, 2)} h</span>)}
+                {selectedZdt.map(d => <span key={d.id}>{d.day} · {fmtNum(d.hours, 2)} h · {d.description}</span>)}
               </div>
               <span className="ui-muted" style={{ fontSize: 12 }}>Dato operativo ZDT in sola lettura.</span>
-              {item.owner && <button className="ui-btn" onClick={() => openTask(item.owner!)}>Apri proposta AppTask</button>}
+              {[...new Set(selectedZdt.map(d => d.owner).filter((id): id is string => !!id))].map(id =>
+                <button key={id} className="ui-btn" onClick={() => openTask(id)}>Apri proposta AppTask · {tasks.find(t => t.id === id)?.description || id}</button>)}
             </section>;
           })() : null}
           {selected && (

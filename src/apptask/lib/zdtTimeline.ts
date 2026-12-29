@@ -29,12 +29,13 @@ export function zdtDisplayItems(result: Reconciliation, ids: Set<string>, start:
   return [...grouped.values()].sort((a, b) => a.day.localeCompare(b.day) || a.job.localeCompare(b.job));
 }
 
-export function zdtTimelineBars(items: ZdtDisplayItem[], dayKeys: string[]): Map<string, ZdtBar[]> {
+export function zdtTimelineBars(items: ZdtDisplayItem[], dayKeys: string[], compact = true): Map<string, ZdtBar[]> {
   const index = new Map(dayKeys.map((day, i) => [day, i]));
   const series = new Map<string, ZdtDisplayItem[]>();
   for (const item of items) {
     if (!index.has(item.day)) continue;
-    const key = JSON.stringify([item.memberId, item.job, item.description, item.owner ?? "", item.state]);
+    const key = JSON.stringify(compact ? [item.memberId, item.job || item.description, item.state]
+      : [item.memberId, item.job, item.description, item.owner ?? "", item.state]);
     if (!series.has(key)) series.set(key, []);
     series.get(key)!.push(item);
   }
@@ -44,7 +45,7 @@ export function zdtTimelineBars(items: ZdtDisplayItem[], dayKeys: string[]): Map
     let bar: ZdtBar | undefined;
     for (const item of list) {
       const i = index.get(item.day)!;
-      if (!bar || i !== bar.last + 1) {
+      if (!bar || i > bar.last + 1) {
         bar = { id: item.id, first: i, last: i, lane: 0, items: [] };
         if (!byMember.has(item.memberId)) byMember.set(item.memberId, []);
         byMember.get(item.memberId)!.push(bar);

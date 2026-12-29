@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createTask } from "./api";
 import type { Task, Member } from "./types";
+import { resolveCatalogTask } from "./SharedJobPicker";
 
 interface Job {
   jobNo: string;
@@ -43,10 +44,11 @@ export default function TaskFromJobModal({ job, members, onTaskCreated, onClose 
     // soft warning only — allow overplanning intentionally
 
     try {
+      const identity = await resolveCatalogTask({ commessa: job.jobNo, client: job.customerName });
       const created = await createTask({
-        commessa: job.jobNo,
+        commessa: identity.commessa,
         description: job.planDescription || `Task per ${job.jobNo}`,
-        client: job.customerName,
+        client: identity.client,
         hours: Number(hours),
         assigneeId: assigneeId || undefined,
         startDate: startDate || undefined,
