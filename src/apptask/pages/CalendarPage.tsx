@@ -10,6 +10,8 @@ import TaskDetailModal from "../TaskDetailModal";
 import TaskCreateModal from "../TaskCreateModal";
 import ZdtReconciliationPanel from "../ZdtReconciliationPanel";
 import SharedCatalogPanel from "../SharedCatalogPanel";
+import WeeklyCapacityView from "../WeeklyCapacityView";
+import { defaultWeek, weekMonday } from "../lib/weekCapacity";
 import { catalogCode, useSharedJobCatalog } from "../lib/sharedJobCatalog";
 import Icon, { GripIcon } from "../components/Icon";
 import { computeJobPlanning, normalizeJobNo, useJobBudgets, type JobPlanning } from "../lib/jobBudgets";
@@ -35,7 +37,7 @@ import {
 } from "../lib/planning";
 
 type Group = "bi" | "crm" | "all";
-type View = "timeline" | "month";
+type View = "timeline" | "month" | "week";
 type DragMode = "move" | "start" | "end";
 type DragState = { taskId: string; mode: DragMode; origin: "timeline" | "month" | "sidebar"; grabKey?: string };
 
@@ -84,6 +86,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   });
   const [group, setGroup] = useState<Group>("bi");
   const [view, setView] = useState<View>("timeline");
+  const [weekStart, setWeekStart] = useState(defaultWeek);
   const [compactZdt, setCompactZdt] = useState(true);
   const [sourceView, setSourceView] = useState<"both" | "zdt" | "apptask">("both");
   const { catalog, error: catalogError, retry: retryCatalog } = useSharedJobCatalog();
@@ -117,6 +120,24 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const monthEndKey = formatDate(monthEnd);
   useEffect(() => { setSelectedZdt(null); }, [monthStartKey, group, zdtVersion]);
   const monthLabel = month.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+  const weekLabel = parseDate(weekStart).toLocaleDateString("it-IT", { day: "numeric", month: "short" })
+    + " – " + parseDate(addDays(weekStart, 6)).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" });
+  const changeView = (next: View) => {
+    if (next === "week" && view !== "week") {
+      const current = new Date();
+      const sameMonth = month.getFullYear() === current.getFullYear() && month.getMonth() === current.getMonth();
+      setWeekStart(weekMonday(sameMonth ? todayKey : formatDate(month)));
+    }
+    setView(next);
+  };
+  const movePeriod = (direction: number) => {
+    if (view === "week") {
+      const next = addDays(weekStart, direction * 7);
+      setWeekStart(next);
+      const anchor = parseDate(addDays(next, 3));
+      setMonth(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
+    } else setMonth(new Date(month.getFullYear(), month.getMonth() + direction, 1));
+  };
 
   const workingDays = useMemo(() => getWorkingDays(month), [month]);
   const dayKeys = useMemo(() => workingDays.map(formatDate), [workingDays]);
@@ -438,10 +459,10 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
           <h1 className="ui-title">Calendario risorse</h1>
         </div>
         <div className="ui-row">
-          <div className="ui-seg" role="group" aria-label="Fonte visualizzata">
+          {view !== "week" && <div className="ui-seg" role="group" aria-label="Fonte visualizzata">
             {([["both", "Entrambi"], ["zdt", "ZDT"], ["apptask", "AppTask"]] as const).map(([v, label]) =>
               <button key={v} aria-pressed={sourceView === v} onClick={() => setSourceView(v)}>{label}</button>)}
-          </div>
+          </div>}
           <button className="ui-btn" onClick={exportPdf} disabled={exporting}>
             <Icon name="download" /> {exporting ? "Esportazione…" : "Esporta PDF"}
           </button>
@@ -501,14 +522,14 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
 
       <div className="ui-row" style={{ justifyContent: "space-between" }}>
         <div className="ui-row" style={{ gap: 6 }}>
-          <button className="ui-btn icon" aria-label="Mese precedente" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+          <button className="ui-btn icon" aria-label={view === "week" ? "Settimana precedente" : "Mese precedente"} onClick={() => movePeriod(-1)}>
             <Icon name="left" strokeWidth={2} />
           </button>
-          <span style={{ fontSize: 17, fontWeight: 600, minWidth: 160, textAlign: "center", textTransform: "capitalize" }}>{monthLabel}</span>
-          <button className="ui-btn icon" aria-label="Mese successivo" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+          <span style={{ fontSize: 17, fontWeight: 600, minWidth: 160, textAlign: "center", textTransform: "capitalize" }}>{view === "week" ? weekLabel : monthLabel}</span>
+          <button className="ui-btn icon" aria-label={view === "week" ? "Settimana successiva" : "Mese successivo"} onClick={() => movePeriod(1)}>
             <Icon name="right" strokeWidth={2} />
           </button>
-          <button className="ui-btn" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); }}>Oggi</button>
+          <button className="ui-btn" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setWeekStart(defaultWeek()); }}>Oggi</button>
         </div>
         <div className="ui-row">
           <div className="ui-seg" role="group" aria-label="Gruppo">
@@ -519,8 +540,9 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
             ))}
           </div>
           <div className="ui-seg" role="group" aria-label="Vista">
-            <button aria-pressed={view === "timeline"} onClick={() => setView("timeline")}>Timeline</button>
-            <button aria-pressed={view === "month"} onClick={() => setView("month")}>Mese</button>
+            <button aria-pressed={view === "timeline"} onClick={() => changeView("timeline")}>Timeline</button>
+            <button aria-pressed={view === "week"} onClick={() => changeView("week")}>Settimana</button>
+            <button aria-pressed={view === "month"} onClick={() => changeView("month")}>Mese</button>
           </div>
           {view === "timeline" && <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13 }}>
             <input type="checkbox" checked={compactZdt} onChange={e => setCompactZdt(e.target.checked)} />
@@ -536,7 +558,10 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
 
       <div className="cal-body">
         <div className="cal-main">
-          <section className="ui-card" ref={calendarRef} style={{ overflow: "hidden" }} aria-label={view === "timeline" ? "Timeline per risorsa" : "Calendario mensile"}>
+          {view === "week" ? <div ref={calendarRef}>
+            <WeeklyCapacityView members={visibleMembers} tasks={tasks} result={reconciliation} monday={weekStart}
+              today={todayKey} ready={zdtState === "ready"} catalog={catalog} onTask={openTask} onZdt={openZdt} />
+          </div> : <section className="ui-card" ref={calendarRef} style={{ overflow: "hidden" }} aria-label={view === "timeline" ? "Timeline per risorsa" : "Calendario mensile"}>
             {view === "timeline" ? (
               <>
                 <div className="cal-scroll">
@@ -761,7 +786,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                 </div>
               </div>
             )}
-          </section>
+          </section>}
         </div>
 
         <aside className="cal-aside">

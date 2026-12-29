@@ -1,0 +1,32 @@
+.week-capacity { background: var(--surface, #fff); border: 1px solid var(--line, #d6e0eb); border-radius: 12px; padding: 14px; min-width: 0; }
+.week-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px 18px; }
+.week-controls label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.week-controls select, .week-controls input[type=time], .week-controls select { border: 1px solid #c6d3e2; border-radius: 7px; background: white; padding: 7px 10px; color: #172b40; }
+.week-controls .week-check { display: flex; align-items: center; padding-bottom: 8px; font-weight: 400; }
+.week-note { color: var(--muted, #52667b); font-size: 13px; margin: 12px 0; }
+.week-scroll { overflow: auto; padding-bottom: 12px; }
+.week-grid { display: grid; position: relative; border: 1px solid #d6e0eb; border-radius: 8px; background: white; color: #172b40; }
+.week-head { padding: 9px 8px; border-right: 1px solid #d6e0eb; border-bottom: 1px solid #d6e0eb; display: flex; flex-direction: column; gap: 3px; font-size: 12px; background: #f4f7fb; }
+.week-head strong { text-transform: capitalize; font-size: 14px; }
+.week-today { background: #e3edff; }
+.week-axis-head { justify-content: center; font-weight: 600; }
+.week-full { color: #12603d; font-weight: 700; }
+.week-free { color: #215b9a; font-weight: 600; }
+.week-over { color: #a52c13; font-weight: 700; }
+.week-axis, .week-column { position: relative; border-right: 1px solid #d6e0eb; }
+.week-axis span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 10px; color: #52667b; white-space: nowrap; background: white; z-index: 2; }
+.week-tick { position: absolute; left: 0; right: 0; border-top: 1px solid #e1e8f0; box-sizing: border-box; pointer-events: none; }
+.week-limit { position: absolute; left: 0; right: 0; border-top: 2px solid #b46a4f; z-index: 2; pointer-events: none; }
+.week-off { background: #f0f2f5; }
+.week-column .week-available { position: absolute; left: 4px; right: 4px; border: 1px dashed #88a6c5; background: #f2f8ff; color: #426587; display: flex; align-items: center; justify-content: center; font-size: 12px; border-radius: 5px; box-sizing: border-box; overflow: hidden; }
+.week-block { position: absolute; left: 4px; right: 4px; padding: 3px 6px; border: 1px solid; border-radius: 5px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left; overflow: hidden; cursor: pointer; z-index: 1; box-sizing: border-box; font-size: 11px; line-height: 1.15; }
+.week-block span, .week-block strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-confirmed { background: #d8efe3; color: #12603d; border-color: #86c6a5; }
+.week-unconfirmed { background: #fff0d6; color: #855000; border-color: #e5ba72; }
+.week-planned { background: #dce9ff; color: #174a91; border-color: #8cb2ef; }
+.week-proposal { background: #eee3fb; color: #633b92; border-color: #bc9cde; }
+.week-leave { background: #e3e7ed; color: #435367; border-color: #aab6c5; }
+.week-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; margin-top: 12px; }
+.week-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.week-legend i { width: 13px; height: 11px; border: 1px solid; border-radius: 3px; }
+.week-legend .week-available { background: #f2f8ff; border: 1px dashed #88a6c5; }
