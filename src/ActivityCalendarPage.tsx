@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "./useSessionState";
 import { getActivityLogs, getActivityRevenue } from "./api";
 import RevenueEstimate from "./RevenueEstimate";
-import { TEAM_MEMBERS, type TeamGroup } from "./teamMembers";
+import { TEAM_MEMBERS, canonicalTeamNameKey, type TeamGroup } from "./teamMembers";
 import "./ActivityCalendarPage.css";
 
 type Row = Record<string, unknown>;
@@ -146,7 +146,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
   const allTotals = useMemo(() => {
     const result = new Map<string, DayTotals>();
     records.forEach((row) => {
-      if (normalize(String(row.Componente ?? "").trim()) !== normalize(selectedPerson)) return;
+      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson)) return;
       const day = toDay(row.Data);
       if (!day) return;
       const current = result.get(day) || { logged: 0, confirmed: 0, unconfirmed: 0 };
@@ -168,7 +168,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
     if (isPlanned && !isWorkday(selectedCalendarDay)) return [] as ClientDayGroup[];
     const groups = new Map<string, ClientDayGroup & { jobs: Map<string, JobDetail> }>();
     records.forEach((row) => {
-      if (normalize(String(row.Componente ?? "").trim()) !== normalize(selectedPerson) || toDay(row.Data) !== selectedCalendarDay) return;
+      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson) || toDay(row.Data) !== selectedCalendarDay) return;
       const code = String(row["Codice commessa"] ?? "").trim();
       const name = String(row["Nome commessa"] ?? "").trim();
       const activity = String(row["Dettaglio attività"] ?? "").trim();
@@ -211,7 +211,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
   const jobDetails = useMemo(() => {
     const grouped = new Map<string, JobDetail>();
     records.forEach((row) => {
-      if (normalize(String(row.Componente ?? "").trim()) !== normalize(selectedPerson)) return;
+      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson)) return;
       const day = toDay(row.Data);
       if (!day || !day.startsWith(monthPrefix) || day > todayKey) return;
       const code = String(row["Codice commessa"] ?? "").trim();
@@ -232,7 +232,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
     const grouped = new Map<string, JobDetail>();
     const canceledStates = new Set(["cancellata", "canceled", "cancelled", "annullata"]);
     records.forEach((row) => {
-      if (normalize(String(row.Componente ?? "").trim()) !== normalize(selectedPerson)) return;
+      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson)) return;
       const day = toDay(row.Data);
       const state = normalize(String(row["Stato Attivita"] ?? ""));
       const canceled = canceledStates.has(state);

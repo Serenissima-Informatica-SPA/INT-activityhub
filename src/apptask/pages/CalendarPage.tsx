@@ -3,6 +3,7 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { createTask, deleteTask, updateTask } from "../api";
 import { getActivityLogs } from "../../api";
+import { teamGroupForName } from "../../teamMembers";
 import { reconcileZdt, reconciledHoursForMonth, reconciliationLabels, reconciliationColors } from "../lib/zdtReconciliation";
 import { dailyReconciledLoad, zdtDisplayItems, zdtTimelineBars, zdtStateLabel, zdtStyle, type ZdtDisplayItem, type ZdtBar } from "../lib/zdtTimeline";
 import type { Member, Task, TaskStatus } from "../types";
@@ -143,7 +144,11 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const dayKeys = useMemo(() => workingDays.map(formatDate), [workingDays]);
 
   const visibleMembers = useMemo(
-    () => (group === "all" ? members : members.filter((m) => m.group === group)),
+    () => (group === "all" ? members : members.filter((m) => {
+      const rosterGroup = teamGroupForName(m.name);
+      const resolved = rosterGroup === "BI" || rosterGroup === "CRM" ? rosterGroup.toLowerCase() : m.group;
+      return resolved === group;
+    })),
     [members, group]
   );
   const visibleIds = useMemo(() => new Set(visibleMembers.map((m) => m.id)), [visibleMembers]);

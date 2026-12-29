@@ -1,5 +1,5 @@
 import type { Member, Task } from "../types";
-import { TEAM_MEMBERS } from "../../teamMembers";
+import { TEAM_MEMBERS, canonicalTeamNameKey, teamGroupForName } from "../../teamMembers";
 import type { CatalogJob } from "./sharedJobCatalog";
 import { addDays, formatDate, getHoursPerDay, isLeaveTask, isScheduled, isWorkingDay, parseDate } from "./planning";
 
@@ -17,7 +17,7 @@ export type Reconciliation = { tasks: Map<string, TaskReconciliation>; entries: 
 
 const normalize = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const nameKey = (v: unknown) => normalize(v).split(" ").filter(Boolean).sort().join(" ");
+const nameKey = canonicalTeamNameKey;
 const jobKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
 const lineCode = (v: unknown) => jobKey(v).replace(/^(\d+)\.0+$/, "$1");
 function hours(v: unknown): number {
@@ -62,7 +62,9 @@ export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], cata
   for (const member of members) {
     const key = nameKey(member.name);
     const aliases = new Set([key]);
-    const roster = member.group === "bi" ? TEAM_MEMBERS.BI : member.group === "crm" ? TEAM_MEMBERS.CRM : [];
+    const knownGroup = teamGroupForName(member.name);
+    const roster = knownGroup === "BI" ? TEAM_MEMBERS.BI : knownGroup === "CRM" ? TEAM_MEMBERS.CRM
+      : member.group === "bi" ? TEAM_MEMBERS.BI : member.group === "crm" ? TEAM_MEMBERS.CRM : [];
     const possible = roster.filter(name => nameKey(name) === key ||
       (key && !key.includes(" ") && nameKey(name).split(" ").includes(key)));
     if (possible.length === 1) aliases.add(nameKey(possible[0]));

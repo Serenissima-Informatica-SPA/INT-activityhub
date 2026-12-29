@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "./useSessionState";
 import { getActivityLogs } from "./api";
-import { TEAM_MEMBERS, type TeamGroup } from "./teamMembers";
+import { TEAM_MEMBERS, canonicalTeamNameKey, type TeamGroup } from "./teamMembers";
 import "./GroupAnalysisPage.css";
 
 type Row = Record<string, unknown>;
@@ -110,7 +110,7 @@ export default function GroupAnalysisPage({ lockedGroup }: { lockedGroup?: TeamG
   const prefix = String(month.getFullYear()) + "-" + String(month.getMonth() + 1).padStart(2, "0");
   const yearPrefix = String(month.getFullYear());
   const memberNames = TEAM_MEMBERS[group] ?? [];
-  const memberSet = useMemo(() => new Set(memberNames.map(normalize)), [memberNames]);
+  const memberSet = useMemo(() => new Set(memberNames.map(canonicalTeamNameKey)), [memberNames]);
   const metrics = useMemo(() => {
     const empty = () => ({ logged: 0, confirmed: 0, planned: 0, effectiveRevenue: 0, plannedRevenue: 0, effectiveBillable: 0, plannedBillable: 0, unresolved: 0 });
     const monthTotals = empty();
@@ -142,7 +142,7 @@ export default function GroupAnalysisPage({ lockedGroup }: { lockedGroup?: TeamG
 
     records.forEach((row) => {
       const person = String(row.Componente ?? "").trim();
-      const personKey = normalize(person);
+      const personKey = canonicalTeamNameKey(person);
       if (!memberSet.has(personKey)) return;
       const day = toDay(row.Data);
       if (!day) return;
