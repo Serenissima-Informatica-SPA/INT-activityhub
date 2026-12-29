@@ -1,20 +1,35 @@
-import "./AppTaskPage.css";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { AppTaskRoute } from "./appTaskRoutes";
+import appStyles from "./apptask/App.css?inline";
+import uiStyles from "./apptask/ui.css?inline";
 
-const APP_URL = "https://lotgio.github.io/INT-APPTASKBI-V2/#/avanzamento";
+const EmbeddedAppTask = lazy(() => import("./apptask/EmbeddedAppTask"));
+type Route = AppTaskRoute | "nuovo-task";
 
-export default function AppTaskPage() {
+export default function AppTaskPage({ route, onNavigate }: {
+  route: Route;
+  onNavigate: (route: Route) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [shadow, setShadow] = useState<ShadowRoot | null>(null);
+  useEffect(() => {
+    if (host.current) setShadow(host.current.shadowRoot || host.current.attachShadow({ mode: "open" }));
+  }, []);
   return (
-    <section className="apptask-page" aria-label="AppTask BI">
-      <header className="apptask-header">
-        <h1>AppTask BI</h1>
-        <a href={APP_URL} target="_blank" rel="noopener noreferrer">Apri in una nuova scheda</a>
-      </header>
-      <iframe
-        className="apptask-frame"
-        src={APP_URL}
-        title="AppTask BI – Avanzamento"
-        referrerPolicy="strict-origin-when-cross-origin"
-      />
-    </section>
+    <div ref={host}>
+      {shadow && createPortal(
+        <>
+          <style>{appStyles}</style>
+          <style>{uiStyles}</style>
+          <style>{`:host { display: block; min-width: 0; color: #0f172a; font-family: system-ui, sans-serif; }
+            .ui-shell { display: block; min-height: calc(100vh - 100px); background: #f3f7fc; }
+          `}</style>
+          <Suspense fallback={<p>Caricamento…</p>}>
+            <EmbeddedAppTask route={route} onNavigate={onNavigate} />
+          </Suspense>
+        </>, shadow
+      )}
+    </div>
   );
 }

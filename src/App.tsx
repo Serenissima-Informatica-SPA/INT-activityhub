@@ -4,41 +4,44 @@ import { supabase } from "./supabaseClient";
 import "./AuthGate.css";
 import ActivityCalendarPage from "./ActivityCalendarPage";
 import GroupAnalysisPage from "./GroupAnalysisPage";
-import JobProgressPage from "./JobProgressPage";
+import { APP_TASK_PAGES, type AppTaskRoute } from "./appTaskRoutes";
 import AppTaskPage from "./AppTaskPage";
-import type { Task } from "./types";
 import "./App.css";
 
-type PageId = "activity-calendar" | "group-analysis" | "job-progress" | "apptask-bi";
+type PageId = "activity-calendar" | "group-analysis" | `apptask-${AppTaskRoute | "nuovo-task"}`;
 const APPTASK_OWNER_EMAIL = "giorgia.lotta@serinf.it";
 const PAGE_ITEMS: { id: PageId; label: string }[] = [
   { id: "activity-calendar", label: "Monitor risorse" },
   { id: "group-analysis", label: "Monitor gruppi" },
-  { id: "job-progress", label: "Avanzamento commesse" },
-  { id: "apptask-bi", label: "AppTask BI" },
 ];
+const APP_TASK_ITEMS = APP_TASK_PAGES.map(({ route, label }) => ({ id: `apptask-${route}` as PageId, label }));
+function isAppTaskPage(page: PageId): page is `apptask-${AppTaskRoute | "nuovo-task"}` {
+  return page.startsWith("apptask-");
+}
 
 function HubApp({ scope, verifiedEmail }: { scope: AccessScope; verifiedEmail: string }) {
   const canViewAppTask = scope === "all" && verifiedEmail.trim().toLowerCase() === APPTASK_OWNER_EMAIL;
-  const visiblePages = PAGE_ITEMS.filter((item) =>
-    (scope !== "DEV" || item.id === "activity-calendar" || item.id === "group-analysis") &&
-    (item.id !== "apptask-bi" || canViewAppTask)
-  );
+  const visiblePages = [...PAGE_ITEMS, ...(canViewAppTask ? APP_TASK_ITEMS : [])];
   const pageStorageKey = `activityhub:last-page:${scope}`;
   const scrollStorageKey = (pageId: PageId) => `activityhub:scroll:${scope}:${pageId}`;
   const [page, setPage] = useState<PageId>(() => {
     try {
       const stored = (localStorage.getItem(pageStorageKey) ?? sessionStorage.getItem(pageStorageKey)) as PageId | null;
+      if (canViewAppTask && new URLSearchParams(window.location.search).get("view") === "resource") return "apptask-calendario";
+      if (canViewAppTask && stored === ("apptask-bi" as PageId)) return "apptask-avanzamento";
       if (stored && visiblePages.some((item) => item.id === stored)) return stored;
     } catch { /* sessionStorage can be unavailable in restricted browser contexts */ }
     return "activity-calendar";
   });
   const [visitedPages, setVisitedPages] = useState<Set<PageId>>(() => new Set([page]));
   const scrollPositions = useRef<Partial<Record<PageId, number>>>({});
-  const tasks: Task[] = [];
+  const [appTaskRoute, setAppTaskRoute] = useState<AppTaskRoute | "nuovo-task">(() =>
+    isAppTaskPage(page) ? page.slice(8) as AppTaskRoute : "calendario"
+  );
 
   const switchPage = (nextPage: PageId) => {
-    if (!visiblePages.some((item) => item.id === nextPage)) return;
+    if (!visiblePages.some((item) => item.id === nextPage) && !(canViewAppTask && nextPage === "apptask-nuovo-task")) return;
+    if (isAppTaskPage(nextPage)) setAppTaskRoute(nextPage.slice(8) as AppTaskRoute | "nuovo-task");
     try {
       const currentScroll = window.scrollY;
       scrollPositions.current[page] = currentScroll;
@@ -100,15 +103,9 @@ function HubApp({ scope, verifiedEmail }: { scope: AccessScope; verifiedEmail: s
           <GroupAnalysisPage lockedGroup={scope === "DEV" ? "DEV" : undefined} />
         </div>
       )}
-      {canViewAppTask && visitedPages.has("apptask-bi") && (
-        <div className="activity-hub-page" hidden={page !== "apptask-bi"}><AppTaskPage /></div>
-      )}
-      {scope === "all" && visitedPages.has("job-progress") && (
-        <div className="activity-hub-page" hidden={page !== "job-progress"}>
-          <JobProgressPage
-            tasks={tasks}
-            onSwitchPage={() => switchPage("activity-calendar")}
-          />
+      {canViewAppTask && Array.from(visitedPages).some(isAppTaskPage) && (
+        <div className="activity-hub-page" hidden={!isAppTaskPage(page)}>
+          <AppTaskPage route={appTaskRoute} onNavigate={(route) => switchPage(`apptask-${route}`)} />
         </div>
       )}
     </>
