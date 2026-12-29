@@ -71,6 +71,13 @@ PERSON_ALIASES = {
     "vecchiofabriziosalvatore": "Vecchio Fabrizio Salvatore",
 }
 
+# ZDT may return either name order. Keep the canonical roster spelling.
+for _person in TEAM_MEMBERS:
+    _parts = _person.split()
+    if len(_parts) == 2:
+        PERSON_ALIASES.setdefault(normalize(_person), _person.title())
+        PERSON_ALIASES.setdefault(normalize(" ".join(reversed(_parts))), _person.title())
+
 
 def canonical_person(value):
     raw = str(value or "").strip()
@@ -255,7 +262,7 @@ def main():
     allowed_people = {normalize(name) for name in TEAM_MEMBERS}
     daily = daily[daily[person_field].map(normalize).isin(allowed_people)]
     person_counts = daily[person_field].value_counts()
-    for target in ("Rosina Federico", "Vecchio Fabrizio Salvatore"):
+    for target in ("Mason Mauro", "Padovan Matteo", "Micheletto Nicola", "Rosina Federico", "Vecchio Fabrizio Salvatore"):
         print(f"Righe ZDT per {target}: {int(person_counts.get(target, 0))}")
     sum_columns = list(output_fields.values())
     detail_columns = [*detail_fields.keys(), "Cliente", "Tipo attività"]

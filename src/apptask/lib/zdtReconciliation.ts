@@ -1,5 +1,5 @@
 import type { Member, Task } from "../types";
-import { TEAM_MEMBERS, canonicalTeamNameKey, teamGroupForName } from "../../teamMembers";
+import { TEAM_MEMBERS, canonicalTeamNameKey, teamGroupForName, resolveTeamMemberName } from "../../teamMembers";
 import type { CatalogJob } from "./sharedJobCatalog";
 import { addDays, formatDate, getHoursPerDay, isLeaveTask, isScheduled, isWorkingDay, parseDate } from "./planning";
 
@@ -60,8 +60,10 @@ function descriptionsMatch(task: Task, description: string): boolean {
 export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], catalog?: Map<string, CatalogJob> | null): Reconciliation {
   const byName = new Map<string, string[]>();
   for (const member of members) {
-    const key = nameKey(member.name);
-    const aliases = new Set([key]);
+    const group = member.group === "bi" ? "BI" : member.group === "crm" ? "CRM" : undefined;
+    const resolved = resolveTeamMemberName(member.name, group);
+    const key = nameKey(resolved ?? member.name);
+    const aliases = new Set([key, nameKey(member.name)]);
     const knownGroup = teamGroupForName(member.name);
     const roster = knownGroup === "BI" ? TEAM_MEMBERS.BI : knownGroup === "CRM" ? TEAM_MEMBERS.CRM
       : member.group === "bi" ? TEAM_MEMBERS.BI : member.group === "crm" ? TEAM_MEMBERS.CRM : [];

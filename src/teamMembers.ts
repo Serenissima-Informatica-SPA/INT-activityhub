@@ -29,6 +29,24 @@ export function canonicalTeamNameKey(value: unknown): string {
   return matches.length === 1 ? teamNameKey(matches[0][0]) : key;
 }
 
+/** Resolve short AppTask names only when the group has a single matching person. */
+export function resolveTeamMemberName(value: unknown, group?: TeamGroup): string | undefined {
+  const key = canonicalTeamNameKey(value);
+  if (!key) return undefined;
+  const names = group ? TEAM_MEMBERS[group] : Object.values(TEAM_MEMBERS).flat();
+  const exact = names.filter(name => canonicalTeamNameKey(name) === key);
+  if (exact.length === 1) return exact[0];
+  const parts = key.split(" ");
+  const matches = names.filter(name => {
+    const full = teamNameKey(name).split(" ");
+    if (parts.length === 1) return full.includes(parts[0]);
+    if (parts.length !== 2 || full.length !== 2) return false;
+    return parts.every(part => full.some(word => word === part || (part.length === 1 && word.startsWith(part))))
+      && parts[0] !== parts[1];
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function teamGroupForName(value: unknown): TeamGroup | undefined {
   const key = teamNameKey(value);
   if (!key) return undefined;
