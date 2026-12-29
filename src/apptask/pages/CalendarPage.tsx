@@ -1,14 +1,18 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { createTask, deleteTask, updateTask } from "../api";
+import { getActivityLogs } from "../../api";
+import { reconcileZdt, reconciledHoursForMonth, reconciliationLabels, reconciliationColors } from "../lib/zdtReconciliation";
 import type { Member, Task, TaskStatus } from "../types";
 import TaskDetailModal from "../TaskDetailModal";
 import TaskCreateModal from "../TaskCreateModal";
+import ZdtReconciliationPanel from "../ZdtReconciliationPanel";
 import Icon, { GripIcon } from "../components/Icon";
 import { computeJobPlanning, normalizeJobNo, useJobBudgets, type JobPlanning } from "../lib/jobBudgets";
 import {
   HOURS_PER_DAY,
+  HOURLY_RATE,
   addDays,
   clientColor,
   computeMemberStats,
@@ -86,7 +90,19 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [zdtRows, setZdtRows] = useState<Record<string, unknown>[]>([]);
+  const [zdtState, setZdtState] = useState<"loading" | "ready" | "error">("loading");
+  const [zdtVersion, setZdtVersion] = useState(0);
   const calendarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    setZdtState("loading");
+    getActivityLogs().then(rows => {
+      if (active) { setZdtRows(rows); setZdtState("ready"); }
+    }).catch(() => { if (active) setZdtState("error"); });
+    return () => { active = false; };
+  }, [zdtVersion]);
 
   const todayKey = formatDate(new Date());
   const { start: monthStart, end: monthEnd } = monthBounds(month);
@@ -104,7 +120,15 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
   const visibleIds = useMemo(() => new Set(visibleMembers.map((m) => m.id)), [visibleMembers]);
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
-  const stats = useMemo(() => computeMemberStats(tasks, visibleMembers, month), [tasks, visibleMembers, month]);
+  const reconciliation = useMemo(() => reconcileZdt(tasks, members, zdtRows), [tasks, members, zdtRows]);
+  const monthPrefix = formatDate(month).slice(0, 7);
+  const stats = useMemo(() => computeMemberStats(tasks, visibleMembers, month).map(stat => {
+    if (zdtState !== "ready") return stat;
+    const workHours = reconciledHoursForMonth(reconciliation, tasks, stat.member.id, monthPrefix);
+    return { ...stat, workHours, assignedHours: workHours + stat.leaveHours,
+      percentage: stat.effectiveAvailableHours > 0 ? workHours / stat.effectiveAvailableHours * 100 : 0,
+      remainingHours: stat.effectiveAvailableHours - workHours, economicValue: workHours * HOURLY_RATE };
+  }), [tasks, visibleMembers, month, monthPrefix, reconciliation, zdtState]);
   const statById = useMemo(() => new Map(stats.map((s) => [s.member.id, s])), [stats]);
 
   const totals = useMemo(() => {
@@ -459,6 +483,10 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
         </div>
       </div>
 
+      <ZdtReconciliationPanel result={reconciliation} tasks={tasks} members={members} memberIds={visibleIds}
+        start={monthStartKey} end={monthEndKey} state={zdtState} onRefresh={() => setZdtVersion(v => v + 1)}
+        onSelect={setSelectedId} />
+
       <div className="cal-body">
         <div className="cal-main">
           <section className="ui-card" ref={calendarRef} style={{ overflow: "hidden" }} aria-label={view === "timeline" ? "Timeline per risorsa" : "Calendario mensile"}>
@@ -538,6 +566,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                             const leave = isLeaveTask(task);
                             const c = clientColor(task.client);
                             const isSel = selectedId === task.id;
+                            const rec = reconciliation.tasks.get(task.id);
                             const radius = `${clipL ? 0 : 7}px ${clipR ? 0 : 7}px ${clipR ? 0 : 7}px ${clipL ? 0 : 7}px`;
                             return (
                               <button
@@ -556,8 +585,10 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                                 onDragEnd={() => { setDrag(null); setDropKey(null); }}
                                 onClick={() => setSelectedId(task.id)}
                                 aria-label={`${leave ? "Assenza" : task.client}: ${task.description}, ${shortRange(task.startDate!, task.endDate!)}, ${task.hours} ore`}
-                                title={`${task.client} · ${task.description}\n${shortRange(task.startDate!, task.endDate!)} · ${task.hours}h`}
+                                title={`${task.client} · ${task.description}\n${shortRange(task.startDate!, task.endDate!)} · ${task.hours}h${rec ? "\n" + reconciliationLabels[rec.status] : ""}`}
                               >
+                                {!leave && zdtState === "ready" && rec && <span aria-label={reconciliationLabels[rec.status]}
+                                  style={{ position: "absolute", top: 4, right: 7, width: 9, height: 9, borderRadius: "50%", background: reconciliationColors[rec.status] }} />}
                                 {!leave && !clipL && (
                                   <span className="tl-edge l" draggable onDragStart={(e) => startDrag(e, { taskId: task.id, mode: "start", origin: "timeline" })} />
                                 )}
@@ -623,6 +654,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                           {shown.map((t) => {
                             const leave = isLeaveTask(t);
                             const c = clientColor(t.client);
+                            const rec = reconciliation.tasks.get(t.id);
                             const who = t.assigneeId ? initials(memberById.get(t.assigneeId)?.name ?? "?") : "—";
                             return (
                               <button
@@ -633,10 +665,11 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
                                 onDragStart={(e) => startDrag(e, { taskId: t.id, mode: "move", origin: "month", grabKey: cell.key })}
                                 onDragEnd={() => { setDrag(null); setDropKey(null); }}
                                 onClick={() => setSelectedId(t.id)}
-                                title={`${t.client} · ${t.description}`}
+                                title={`${t.client} · ${t.description}${rec ? " · " + reconciliationLabels[rec.status] : ""}`}
                               >
                                 <span className="ui-mono" style={{ fontWeight: 600, fontSize: 10.5, flex: "none" }}>{who}</span>
                                 <span>{leave ? "Ferie" : t.client}</span>
+                                {!leave && zdtState === "ready" && rec && <span style={{ width: 8, height: 8, borderRadius: "50%", flex: "none", background: reconciliationColors[rec.status] }} />}
                               </button>
                             );
                           })}
