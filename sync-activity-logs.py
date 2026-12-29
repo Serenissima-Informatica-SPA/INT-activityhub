@@ -264,6 +264,10 @@ def main():
     person_counts = daily[person_field].value_counts()
     for target in ("Mason Mauro", "Padovan Matteo", "Micheletto Nicola", "Rosina Federico", "Vecchio Fabrizio Salvatore"):
         print(f"Righe ZDT per {target}: {int(person_counts.get(target, 0))}")
+    core_roster = ("Mason Mauro", "Padovan Matteo", "Micheletto Nicola", "Lotta Giorgia", "Vita Anna",
+                   "Verzotto Maria", "Favero Matteo", "Stocco Alberto")
+    present = sum(int(person_counts.get(target, 0) > 0) for target in core_roster)
+    print(f"Risorse BI/CRM presenti nel calendario ZDT: {present}/{len(core_roster)}")
     sum_columns = list(output_fields.values())
     detail_columns = [*detail_fields.keys(), "Cliente", "Tipo attività"]
     group_columns = [date_field, person_field, *detail_columns]
