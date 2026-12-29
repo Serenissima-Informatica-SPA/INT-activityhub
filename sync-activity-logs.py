@@ -297,6 +297,35 @@ def main():
         if all(key):
             jobs_by_key.setdefault(key, []).append(job)
 
+    def maria_resource_group(job_code, task_code, plan_code):
+        """Classify Maria's activity using its NAV planning line."""
+        job, task, plan = map(normalize_code, (job_code, task_code, plan_code))
+        if not job:
+            return "DA VERIFICARE"
+        if task and plan:
+            candidates = jobs_by_key.get((job, task, plan), [])
+        elif task:
+            candidates = jobs_by_job_task.get((job, task), [])
+        elif plan:
+            candidates = jobs_by_job_plan.get((job, plan), [])
+        else:
+            candidates = jobs_by_job.get(job, [])
+        resources = {text_value(item.get("Resource No")).upper() for item in candidates}
+        if not candidates or "" in resources or len(resources) != 1:
+            return "DA VERIFICARE"
+        # Maria belongs to BI and DEV. The dedicated BI resource identifies BI.
+        return "BI" if next(iter(resources)) == "CGSSWPOW" else "DEV"
+
+    maria_key = normalize_person("Verzotto Maria")
+    daily["Gruppo risorse NAV"] = ""
+    maria_rows = daily[person_field].map(normalize_person) == maria_key
+    for index, row in daily.loc[maria_rows].iterrows():
+        daily.at[index, "Gruppo risorse NAV"] = maria_resource_group(
+            row.get("Codice commessa"), row.get("Codice task"), row.get("Numero riga commessa")
+        )
+    scope_counts = daily.loc[maria_rows, "Gruppo risorse NAV"].value_counts().to_dict()
+    print(f"Righe con doppia appartenenza, per gruppo: {scope_counts}")
+
     def resolve_job(row):
         job_code = normalize_code(row.get("Codice commessa"))
         task_code = normalize_code(row.get("Codice task"))
@@ -695,6 +724,8 @@ def main():
             "Stima fatturato da confermare": max(item["billable"] - item["confirmed_billable"], 0.0) * price,
             "Fonte ore stima": item["billable_source"], "Esito valorizzazione": status,
             "Dettaglio tariffa NAV": nav_diagnostic,
+            "Gruppo risorse NAV": maria_resource_group(item["job_code"], item["task_code"], item["plan_code"])
+            if normalize_person(item["person"]) == maria_key else "",
         })
 
     status_counts = {}

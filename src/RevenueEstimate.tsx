@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { TEAM_MEMBERS, type TeamGroup } from "./teamMembers";
+import { monitorGroupIncludes } from "./monitorActivityScope";
 import "./RevenueEstimate.css";
 
 type Row = Record<string, unknown>;
@@ -52,7 +53,7 @@ function toBillFlag(value: unknown): boolean | null {
   return null;
 }
 
-export default function RevenueEstimate({ revenueRecords = [], person, group, groupMembers, monthPrefix, todayKey }: {
+export default function RevenueEstimate({ revenueRecords: sourceRevenueRecords = [], person, group, groupMembers, monthPrefix, todayKey }: {
   records: Row[];
   revenueRecords?: Row[];
   person: string;
@@ -65,6 +66,8 @@ export default function RevenueEstimate({ revenueRecords = [], person, group, gr
     members.some((member) => norm(member) === norm(person))
   )?.[0] || "BI") as TeamGroup;
   const resolvedGroup = group && TEAM_MEMBERS[group] ? group : inferredGroup;
+  const revenueRecords = useMemo(() => sourceRevenueRecords.filter(row => monitorGroupIncludes(row, resolvedGroup)),
+    [sourceRevenueRecords, resolvedGroup]);
   const resolvedGroupMembers = Array.isArray(groupMembers) && groupMembers.length > 0
     ? groupMembers
     : TEAM_MEMBERS[resolvedGroup];
@@ -182,7 +185,7 @@ export default function RevenueEstimate({ revenueRecords = [], person, group, gr
       "ToBill CRM": true
     }];
   });
-  const financialRecords = [...confirmedActuals, ...unconfirmedZdtRecords, ...plannedZdtRecords];
+  const financialRecords: Row[] = [...confirmedActuals, ...unconfirmedZdtRecords, ...plannedZdtRecords];
   const lines = useMemo(() => {
     const grouped = new Map<string, RevenueLine>();
     financialRecords.forEach((row) => {

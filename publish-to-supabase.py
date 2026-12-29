@@ -32,6 +32,15 @@ def normalize_name(value):
     )
 
 
+def is_dev_activity(row, allowed):
+    person = normalize_name(row.get("Componente", ""))
+    if person not in allowed:
+        return False
+    if person == normalize_name("Verzotto Maria"):
+        return row.get("Gruppo risorse NAV") == "DEV"
+    return True
+
+
 def create_dev_activity_export():
     source = Path("public") / "activity-logs.json"
     rows = json.loads(source.read_text(encoding="utf-8"))
@@ -40,7 +49,7 @@ def create_dev_activity_export():
     allowed = {normalize_name(name) for name in DEV_MEMBERS}
     dev_rows = [
         row for row in rows
-        if normalize_name(row.get("Componente", "")) in allowed
+        if is_dev_activity(row, allowed)
     ]
     if not dev_rows:
         raise ValueError("Export DEV vuoto: nessun componente DEV corrisponde ai dati, upload interrotto.")
@@ -56,7 +65,7 @@ def create_dev_activity_revenue_export():
     if not isinstance(rows, list):
         raise ValueError(f"{source} non contiene una lista valida.")
     allowed = {normalize_name(name) for name in DEV_MEMBERS}
-    dev_rows = [row for row in rows if normalize_name(row.get("Componente", "")) in allowed]
+    dev_rows = [row for row in rows if is_dev_activity(row, allowed)]
     if not dev_rows:
         raise ValueError("Export economico DEV vuoto: nessun componente DEV corrisponde ai dati, upload interrotto.")
     target = Path("public") / "DEV" / "activity-revenue.json"

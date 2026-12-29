@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "./useSessionState";
 import { getActivityLogs, getActivityRevenue } from "./api";
 import RevenueEstimate from "./RevenueEstimate";
-import { TEAM_MEMBERS, canonicalTeamNameKey, type TeamGroup } from "./teamMembers";
+import { TEAM_MEMBERS, type TeamGroup } from "./teamMembers";
+import { isMaria, isUnclassifiedMaria, monitorPersonIncludes } from "./monitorActivityScope";
 import "./ActivityCalendarPage.css";
 
 type Row = Record<string, unknown>;
@@ -146,7 +147,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
   const allTotals = useMemo(() => {
     const result = new Map<string, DayTotals>();
     records.forEach((row) => {
-      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson)) return;
+      if (!monitorPersonIncludes(row, selectedPerson, group)) return;
       const day = toDay(row.Data);
       if (!day) return;
       const current = result.get(day) || { logged: 0, confirmed: 0, unconfirmed: 0 };
@@ -156,40 +157,42 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
       result.set(day, current);
     });
     return result;
-  }, [records, selectedPerson]);
+  }, [records, selectedPerson, group]);
 
   const firstActivityDate = useMemo(() => [...allTotals.keys()].sort()[0] || "", [allTotals]);
   const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+  const unclassifiedMaria = useMemo(() => records.filter(row => isUnclassifiedMaria(row) &&
+    toDay(row.Data).startsWith(monthPrefix)).length, [records, monthPrefix]);
   const totals = useMemo(() => new Map([...allTotals.entries()].filter(([day]) => day.startsWith(monthPrefix))), [allTotals, monthPrefix]);
 
   const selectedDayGroups = useMemo(() => {
     if (!selectedCalendarDay) return [] as ClientDayGroup[];
     const isPlanned = selectedCalendarDay > todayKey;
     if (isPlanned && !isWorkday(selectedCalendarDay)) return [] as ClientDayGroup[];
-    const groups = new Map<string, ClientDayGroup & { jobs: Map<string, JobDetail> }>();
+    const groups = new Map<string, Omit<ClientDayGroup, "jobs"> & { jobs: Map<string, JobDetail> }>();
     records.forEach((row) => {
-      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson) || toDay(row.Data) !== selectedCalendarDay) return;
+      if (!monitorPersonIncludes(row, selectedPerson, group) || toDay(row.Data) !== selectedCalendarDay) return;
       const code = String(row["Codice commessa"] ?? "").trim();
       const name = String(row["Nome commessa"] ?? "").trim();
       const activity = String(row["Dettaglio attività"] ?? "").trim();
       const rawCustomer = String(row.Cliente ?? "").trim();
       const kind: JobDetail["kind"] = String(row["Tipo attività"] ?? "").toUpperCase() === "COIG" || [code, name, activity].some((value) => /^COIG/i.test(value)) ? "COIG" : "Non COIG";
       const customer = kind === "COIG" ? "Attività interne · COIG" : rawCustomer || "Cliente non disponibile";
-      const group = groups.get(customer) || { customer, logged: 0, confirmed: 0, planned: 0, jobs: new Map<string, JobDetail>() };
+      const customerGroup = groups.get(customer) || { customer, logged: 0, confirmed: 0, planned: 0, jobs: new Map<string, JobDetail>() };
       const key = [kind, code, name, activity].join("|");
-      const job = group.jobs.get(key) || { code, name, activity, customer: rawCustomer, kind, logged: 0, confirmed: 0, planned: 0 };
+      const job = customerGroup.jobs.get(key) || { code, name, activity, customer: rawCustomer, kind, logged: 0, confirmed: 0, planned: 0 };
       const hours = Math.max(toHours(row["Ore Loggate"] ?? row.Ore), 0);
       if (isPlanned) {
         job.planned = (job.planned || 0) + hours;
-        group.planned += hours;
+        customerGroup.planned += hours;
       } else {
         job.logged += hours;
         job.confirmed += toHours(row["Ore Confermate"]);
-        group.logged += hours;
-        group.confirmed += toHours(row["Ore Confermate"]);
+        customerGroup.logged += hours;
+        customerGroup.confirmed += toHours(row["Ore Confermate"]);
       }
-      group.jobs.set(key, job);
-      groups.set(customer, group);
+      customerGroup.jobs.set(key, job);
+      groups.set(customer, customerGroup);
     });
     return [...groups.values()]
       .map((group) => ({
@@ -201,7 +204,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
       .sort((a, b) =>
         (isPlanned ? b.planned - a.planned : b.logged - a.logged) || a.customer.localeCompare(b.customer, "it")
       );
-  }, [records, selectedPerson, selectedCalendarDay, todayKey]);
+  }, [records, selectedPerson, group, selectedCalendarDay, todayKey]);
   const selectedDayTotals = selectedDayGroups.reduce((sum, group) => ({
     logged: sum.logged + group.logged,
     confirmed: sum.confirmed + group.confirmed,
@@ -211,7 +214,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
   const jobDetails = useMemo(() => {
     const grouped = new Map<string, JobDetail>();
     records.forEach((row) => {
-      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson)) return;
+      if (!monitorPersonIncludes(row, selectedPerson, group)) return;
       const day = toDay(row.Data);
       if (!day || !day.startsWith(monthPrefix) || day > todayKey) return;
       const code = String(row["Codice commessa"] ?? "").trim();
@@ -227,12 +230,12 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
       grouped.set(key, current);
     });
     return [...grouped.values()].sort((a, b) => b.logged - a.logged || a.code.localeCompare(b.code, "it"));
-  }, [records, selectedPerson, monthPrefix, todayKey]);
+  }, [records, selectedPerson, group, monthPrefix, todayKey]);
   const plannedDetails = useMemo(() => {
     const grouped = new Map<string, JobDetail>();
     const canceledStates = new Set(["cancellata", "canceled", "cancelled", "annullata"]);
     records.forEach((row) => {
-      if (canonicalTeamNameKey(row.Componente) !== canonicalTeamNameKey(selectedPerson)) return;
+      if (!monitorPersonIncludes(row, selectedPerson, group)) return;
       const day = toDay(row.Data);
       const state = normalize(String(row["Stato Attivita"] ?? ""));
       const canceled = canceledStates.has(state);
@@ -258,7 +261,7 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
       grouped.set(key, current);
     });
     return [...grouped.values()].sort((a, b) => (b.planned || 0) - (a.planned || 0) || a.code.localeCompare(b.code, "it"));
-  }, [records, selectedPerson, monthPrefix, todayKey]);
+  }, [records, selectedPerson, group, monthPrefix, todayKey]);
   const coigDetails = jobDetails.filter((item) => item.kind === "COIG");
   const otherDetails = jobDetails.filter((item) => item.kind === "Non COIG");
   const coigPlannedDetails = plannedDetails.filter((item) => item.kind === "COIG");
@@ -417,6 +420,8 @@ export default function ActivityCalendarPage({ lockedGroup }: { lockedGroup?: Te
           </div>
           <label>Componente<select value={selectedPerson} onChange={(event) => setSelectedPerson(event.target.value)}>{people.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
         </section>
+        {isMaria(selectedPerson) && (group === "BI" || group === "DEV") && unclassifiedMaria > 0 &&
+          <div className="activity-alert" role="status">Maria Verzotto · {unclassifiedMaria} righe del mese senza gruppo risorse NAV univoco. Queste ore sono escluse dai totali BI e DEV fino alla verifica.</div>}
         <section className="activity-stats">
           <article><span>Giornate lavorative concluse</span><strong>{completeWorkdayKeys.length}</strong><small>Giorno corrente escluso</small></article>
           <article><span>Giornate ≥ 8 ore</span><strong className="activity-green">{compliant} / {completeWorkdayKeys.length}</strong><small>{complianceRate.toLocaleString("it-IT", { maximumFractionDigits: 0 })}% di copertura</small></article>

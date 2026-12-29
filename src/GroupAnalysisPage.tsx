@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSessionState } from "./useSessionState";
 import { getActivityLogs } from "./api";
 import { TEAM_MEMBERS, canonicalTeamNameKey, type TeamGroup } from "./teamMembers";
+import { isUnclassifiedMaria, monitorGroupIncludes } from "./monitorActivityScope";
 import "./GroupAnalysisPage.css";
 
 type Row = Record<string, unknown>;
@@ -143,7 +144,7 @@ export default function GroupAnalysisPage({ lockedGroup }: { lockedGroup?: TeamG
     records.forEach((row) => {
       const person = String(row.Componente ?? "").trim();
       const personKey = canonicalTeamNameKey(person);
-      if (!memberSet.has(personKey)) return;
+      if (!memberSet.has(personKey) || !monitorGroupIncludes(row, group)) return;
       const day = toDay(row.Data);
       if (!day) return;
       const planned = day > todayKey;
@@ -215,7 +216,10 @@ export default function GroupAnalysisPage({ lockedGroup }: { lockedGroup?: TeamG
     const topHours = clientRows[0]?.logged + clientRows[0]?.planned || 0;
     const totalHours = monthTotals.logged + monthTotals.planned;
     return { monthTotals, yearTotals, clientRows, activePeople: activePeople.size, jobs: jobKeys.size, belowPersonDays, expectedPersonDays, topHours, totalHours };
-  }, [records, memberSet, memberNames, prefix, yearPrefix, month, todayKey]);
+  }, [records, memberSet, memberNames, group, prefix, yearPrefix, month, todayKey]);
+
+  const unclassifiedMaria = useMemo(() => records.filter(row => isUnclassifiedMaria(row) &&
+    toDay(row.Data).startsWith(prefix)).length, [records, prefix]);
 
   const maxClientHours = Math.max(1, ...metrics.clientRows.map((client) => client.logged + client.planned));
   const rankedClients = metrics.clientRows.slice(0, 10);
@@ -257,6 +261,9 @@ export default function GroupAnalysisPage({ lockedGroup }: { lockedGroup?: TeamG
       {loading && <div className="group-analysis-card group-analysis-loading">Caricamento consuntivazioni…</div>}
       {!loading && !error && records.length === 0 && <div className="group-analysis-alert">Il file delle consuntivazioni non contiene righe.</div>}
       {!loading && !error && records.length > 0 && <>
+        {(group === "BI" || group === "DEV") && unclassifiedMaria > 0 && <div className="group-analysis-alert" role="status">
+          Maria Verzotto · {unclassifiedMaria} righe del mese senza gruppo risorse NAV univoco. Escluse dai totali BI e DEV fino alla verifica.
+        </div>}
         <section className="group-analysis-toolbar">
           <div className="group-analysis-group-picker" role="group" aria-label="Seleziona gruppo">
             <span>Gruppo</span>
