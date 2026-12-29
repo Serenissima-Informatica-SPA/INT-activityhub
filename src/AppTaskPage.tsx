@@ -22,8 +22,13 @@ export default function AppTaskPage({ route, onNavigate }: {
         <>
           <style>{appStyles}</style>
           <style>{uiStyles}</style>
-          <style>{`:host { display: block; min-width: 0; color: #0f172a; font-family: system-ui, sans-serif; }
-            .ui-shell { display: block; min-height: calc(100vh - 100px); background: #f3f7fc; }
+          <style>{`:host { display: block; width: 100%; min-width: 0; color: #0f172a; font-family: system-ui, sans-serif; }
+            .ui-shell { display: block; width: 100%; min-width: 0; min-height: calc(100vh - 100px); background: #f3f7fc; }
+            .ui-content, .ui-page, .ui-legacy .page { width: 100%; min-width: 0; max-width: none; }
+            .ui-page, .ui-legacy .page { box-sizing: border-box; }
+            @media (min-width: 701px) {
+              .ui-page, .ui-legacy .page { padding-left: 48px; padding-right: 48px; }
+            }
           `}</style>
           <Suspense fallback={<p>Caricamento…</p>}>
             <EmbeddedAppTask route={route} onNavigate={onNavigate} />
