@@ -37,6 +37,14 @@ In **Settings → Pages**, seleziona **Deploy from a branch**, branch `gh-pages`
 
 Per i dettagli di configurazione login, utenti autorizzati e policy, consulta [supabase/README.md](supabase/README.md).
 
+## App mobile (PWA)
+
+Activity Hub usa lo stesso frontend e lo stesso accesso autorizzato anche su smartphone. Su Android apri il sito in Chrome e scegli **Installa app** dal menu; su iPhone aprilo in Safari e seleziona **Condividi → Aggiungi alla schermata Home**. L'icona apre Activity Hub come app a schermo intero.
+
+Su smartphone il menu mostra gli accessi rapidi consentiti dall'account, mentre il calendario AppTask parte dall'agenda settimanale a schede. Le tabelle analitiche estese restano scorribili. I dati aziendali richiedono la connessione: non è previsto un service worker per salvarli offline.
+
+Test rapidi: `npm run test:mobile-pwa` e `npm run test:job-planning`.
+
 ## Sviluppo
 
 ```sh

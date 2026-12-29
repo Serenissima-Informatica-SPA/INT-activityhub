@@ -75,7 +75,8 @@
 .activity-alert-register li.alert-confirmation { background: #fff0eb; color: #9c3925; }
 .activity-alert-register li time { font-variant-numeric: tabular-nums; }
 .activity-alert-register li span { color: #637285; }
-@media (max-width: 1100px) { .activity-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }\n@media (max-width: 700px) { .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .activity-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .activity-page { padding: 22px 12px 35px; } .activity-header { align-items: flex-start; } .activity-month-controls { width: 100%; } .activity-month-controls strong { flex: 1; } .activity-stats { grid-template-columns: 1fr 1fr; gap: 8px; } .activity-stats article { padding: 13px; } .activity-stats strong { font-size: 23px; } .activity-weekdays > div { padding: 9px 2px; text-align: center; font-size: 9px; } .activity-day { min-height: 78px; padding: 7px 5px; gap: 5px; } .activity-day strong { font-size: 13px; } .activity-day small { font-size: 9px; } .activity-alert-register li { grid-template-columns: 1fr; gap: 4px; } }
 
 .activity-job-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 18px; background: #fbfcfd; border-bottom: 1px solid #edf0f3; }

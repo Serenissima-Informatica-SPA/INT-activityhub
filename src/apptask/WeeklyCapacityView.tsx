@@ -98,6 +98,36 @@ export default function WeeklyCapacityView({ members, tasks, result, monday, tod
         })}
       </div>
     </div>}
+    {memberId && <div className="week-mobile-list" aria-label="Agenda settimanale">
+      {days.map(d => {
+        let offset = 0;
+        return <article className={"week-mobile-day" + (d.day === today ? " week-mobile-today" : "")} key={d.day}>
+          <header>
+            <strong>{parseDate(d.day).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "short" })}</strong>
+            <span>{fmtNum(d.work, 2)} h lavoro · {fmtNum(d.capacity, 2)} h capacità</span>
+            <span className={d.over > 0 ? "week-over" : d.free > 0 ? "week-free" : "week-full"}>
+              {d.over > 0 ? "+" + fmtNum(d.over, 2) + " h oltre capacità" :
+                d.free > 0 ? fmtNum(d.free, 2) + " h libere" : d.capacity ? "Giornata piena" : "Non lavorativo"}
+            </span>
+          </header>
+          {d.segments.length === 0 && <p className="week-mobile-empty">Nessuna attività pianificata</p>}
+          {d.segments.map(segment => {
+            const from = offset;
+            offset += segment.hours;
+            const job = catalog?.get(segment.job);
+            const name = job && !job.conflict ? job.customerName : "";
+            return <button key={segment.id} type="button" className={"week-mobile-segment week-" + segment.kind}
+              onClick={() => select(segment)}>
+              <span className="week-mobile-segment-top"><strong>{fmtNum(segment.hours, 2)} h · {labels[segment.kind]}</strong>
+                <span>{clock(startTime, from, pause)}–{clock(startTime, offset, pause)}</span></span>
+              <strong>{name || segment.job || segment.description}</strong>
+              {name && segment.job && <span>{segment.job}</span>}
+              {segment.description && <span>{segment.description}</span>}
+            </button>;
+          })}
+        </article>;
+      })}
+    </div>}
     <div className="week-legend">
       {(Object.keys(labels) as WeekSegment["kind"][]).map(k => <span key={k}><i className={"week-" + k} />{labels[k]}</span>)}
       <span><i className="week-available" />Ore libere</span>

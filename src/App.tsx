@@ -7,6 +7,9 @@ import GroupAnalysisPage from "./GroupAnalysisPage";
 import { APP_TASK_PAGES, type AppTaskRoute } from "./appTaskRoutes";
 import AppTaskPage from "./AppTaskPage";
 import "./App.css";
+import HubNavigation from "./HubNavigation";
+import PwaInstall, { usePwaInstall } from "./PwaInstall";
+import "./Mobile.css";
 
 type PageId = "activity-calendar" | "group-analysis" | `apptask-${AppTaskRoute | "nuovo-task"}`;
 const APPTASK_OWNER_EMAIL = "giorgia.lotta@serinf.it";
@@ -80,19 +83,7 @@ function HubApp({ scope, verifiedEmail }: { scope: AccessScope; verifiedEmail: s
 
   return (
     <>
-      <nav className="activity-hub-nav" aria-label="Pagine principali">
-        {visiblePages.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={page === item.id ? "active" : ""}
-            aria-current={page === item.id ? "page" : undefined}
-            onClick={() => switchPage(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+      <HubNavigation items={visiblePages} page={page} onNavigate={switchPage} />
       {visitedPages.has("activity-calendar") && (
         <div className="activity-hub-page" hidden={page !== "activity-calendar"}>
           <ActivityCalendarPage lockedGroup={scope === "DEV" ? "DEV" : undefined} />
@@ -128,6 +119,7 @@ function clearAuthLinkParameters() {
 }
 
 export default function App() {
+  const pwa = usePwaInstall();
   const initialPasswordFlow = isPasswordSetupLink();
   const [gate, setGate] = useState<GateState>("loading");
   const [error, setError] = useState("");
@@ -291,7 +283,7 @@ export default function App() {
   };
 
   if (gate === "ready") {
-    return <><div className="auth-topbar"><span>Accesso effettuato</span><button className="auth-logout" onClick={() => void supabase?.auth.signOut()}>Esci</button></div><HubApp key={accessScope + ":" + verifiedEmail} scope={accessScope} verifiedEmail={verifiedEmail} /></>;
+    return <><div className="auth-topbar"><span>Accesso effettuato</span><PwaInstall controller={pwa} /><button className="auth-logout" onClick={() => void supabase?.auth.signOut()}>Esci</button></div><HubApp key={accessScope + ":" + verifiedEmail} scope={accessScope} verifiedEmail={verifiedEmail} /></>;
   }
 
   if (gate === "loading" || gate === "checking") {
@@ -340,6 +332,7 @@ export default function App() {
         <button className="auth-link" type="button" disabled={busy} onClick={() => void requestPasswordLink()}>
           Password dimenticata o da impostare?
         </button>
+        <PwaInstall controller={pwa} />
       </form>
     </div>
   );

@@ -86,7 +86,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [group, setGroup] = useState<Group>("bi");
-  const [view, setView] = useState<View>("timeline");
+  const [view, setView] = useState<View>(() => window.matchMedia("(max-width: 700px)").matches ? "week" : "timeline");
   const [weekStart, setWeekStart] = useState(defaultWeek);
   const [compactZdt, setCompactZdt] = useState(true);
   const [sourceView, setSourceView] = useState<"both" | "zdt" | "apptask">("both");
@@ -521,7 +521,7 @@ export default function CalendarPage({ tasks, members, onTasksUpdate }: Props) {
           <button className="ui-btn icon" aria-label={view === "week" ? "Settimana precedente" : "Mese precedente"} onClick={() => movePeriod(-1)}>
             <Icon name="left" strokeWidth={2} />
           </button>
-          <span style={{ fontSize: 17, fontWeight: 600, minWidth: 160, textAlign: "center", textTransform: "capitalize" }}>{view === "week" ? weekLabel : monthLabel}</span>
+          <span className="cal-period-label" style={{ fontSize: 17, fontWeight: 600, minWidth: 160, textAlign: "center", textTransform: "capitalize" }}>{view === "week" ? weekLabel : monthLabel}</span>
           <button className="ui-btn icon" aria-label={view === "week" ? "Settimana successiva" : "Mese successivo"} onClick={() => movePeriod(1)}>
             <Icon name="right" strokeWidth={2} />
           </button>
