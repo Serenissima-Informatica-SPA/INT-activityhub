@@ -3,6 +3,7 @@ import { getMembers, getTasks, getTodos } from "./api";
 import type { Member, Task, TodoItem } from "./types";
 import type { AppTaskRoute } from "../appTaskRoutes";
 import CalendarPage from "./pages/CalendarPage";
+import AssistedPlanningPage from "./AssistedPlanningPage";
 import ProgressPage, { type PlanningJob } from "./pages/ProgressPage";
 import TaskCreatePage from "./TaskCreatePage";
 import TaskManagePage from "./TaskManagePage";
@@ -24,6 +25,7 @@ const LEGACY_TO_ROUTE: Record<string, AppRoute> = {
 };
 const TITLES: Record<AppRoute, string> = {
   calendario: "Calendario",
+  pianificazione: "Pianificazione assistita",
   avanzamento: "Avanzamento",
   todo: "Todo",
   statistiche: "Statistiche",
@@ -136,6 +138,9 @@ export default function EmbeddedAppTask({ route, onNavigate }: {
 
   let content: JSX.Element;
   switch (route) {
+    case "pianificazione":
+      content = <AssistedPlanningPage tasks={scoped.visible} members={members} onTasksUpdate={updateScopedTasks} onCalendar={() => navigate("calendario")} />;
+      break;
     case "calendario":
       content = <CalendarPage tasks={scoped.visible} members={members} onTasksUpdate={updateScopedTasks} />;
       break;

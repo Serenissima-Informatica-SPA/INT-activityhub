@@ -1,5 +1,6 @@
 export const APP_TASK_PAGES = [
   { route: "calendario", label: "Calendario AppTask" },
+  { route: "pianificazione", label: "Pianificazione assistita" },
   { route: "avanzamento", label: "Avanzamento AppTask" },
   { route: "todo", label: "Todo" },
   { route: "statistiche", label: "Statistiche" },
