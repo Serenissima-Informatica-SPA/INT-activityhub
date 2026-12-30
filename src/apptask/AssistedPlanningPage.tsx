@@ -215,10 +215,13 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
             }}>Copia vincoli</button>
           </div>}
           <div className="assist-metrics">
-            {[["Vendute", record.job.sold], ["Loggate ZDT", record.logged], ["Già pianificate", record.reserved],
+            {[["Vendute", record.job.sold], [record.job.navLogged === null ? "Loggate ZDT (NAV assente)" : "Loggate NAV", record.logged], ["Già pianificate", record.reserved],
               ["Da pianificare", Math.max(0, (draft.remainingHours ?? Math.max(0, record.job.sold - record.logged)) - record.reserved)]]
               .map(([label, value]) => <div key={label}><small>{label}</small><strong>{fmt(Number(value))} h</strong></div>)}
           </div>
+          {record.job.navLogged !== null && Math.abs(record.zdtLogged - record.logged) > 0.00001 && <p className="assist-notice">
+            Il riepilogo ZDT riporta {fmt(record.zdtLogged)} h fino a oggi. Il residuo usa le {fmt(record.logged)} h loggate NAV. Verifica la differenza prima di confermare il piano.
+          </p>}
           <h3 className="assist-section-title">Assegnazione e vincoli</h3>
           <fieldset disabled={busy} className="assist-fields">
             <label>Risorsa {group}<select value={draft.memberId || ""} onChange={e => change({ memberId: e.target.value })}>
@@ -235,7 +238,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
               value={partial} onChange={e => { setPartial(e.target.value); setSimulation(null); }} /></label>
             <label>Note<input value={draft.notes || ""} onChange={e => change({ notes: e.target.value })} /></label>
           </fieldset>
-          <p className="assist-muted">Il residuo automatico usa il venduto della riga meno le ore loggate ZDT. Le ore già pianificate sono sottratte dalla proposta.</p>
+          <p className="assist-muted">Il residuo automatico usa il venduto meno le ore loggate NAV. Se il dato NAV manca, usa le ore ZDT. Le ore future già pianificate sono sottratte dalla proposta.</p>
           <div className="assist-actions"><button disabled={busy} onClick={() => void save()}>Salva vincoli</button>
             <button disabled={busy} className="assist-primary" onClick={simulate}>Simula distribuzione</button></div>
           {draft.memberId && <div className="assist-result"><h2>Carico della risorsa</h2>

@@ -38,4 +38,10 @@ const checked = rowPlanningRecords(budgets, [
 ], [], rec, "2027-01-04", {}, new Set(["CO2600123|200|40000"]));
 assert.equal(checked.uncertainJobs.size, 0);
 assert.equal(checked.unmatched, 0);
+const hotel = buildRowBudgets([{ ...row("CO26003154", "10000", "CGSSWPOW", 28), JobTaskNo: "500", "Ore Loggate": 0 }]);
+const hotelRecords = rowPlanningRecords(hotel.budgets, [{ "Codice commessa": "CO26003154", "Codice task": "500",
+  "Numero riga commessa": "10000", Data: "2026-12-01", "Ore Loggate": 28 }], [], rec, "2026-12-30", {});
+assert.equal(hotelRecords.records[0].logged, 0);
+assert.equal(hotelRecords.records[0].zdtLogged, 28);
+assert.equal(hotelRecords.records[0].toPlan, 28);
 console.log("Row planning tests passed");

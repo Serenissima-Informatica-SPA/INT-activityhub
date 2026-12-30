@@ -8,8 +8,9 @@ export type PlanningGroup = "BI" | "CRM";
 export type RowBudget = {
   key: string; jobNo: string; task: string; row: string; group: PlanningGroup;
   resource: string; customer: string; description: string; sold: number;
+  navLogged: number | null;
 };
-export type RowRecord = { job: RowBudget; logged: number; reserved: number; remaining: number; toPlan: number };
+export type RowRecord = { job: RowBudget; logged: number; zdtLogged: number; reserved: number; remaining: number; toPlan: number };
 const CRM = new Set(["CGSSWHOC", "CGSSWPMIC", "CGSSWRISC", "CGSWCRM", "PROGSWCRM"]);
 const code = (v: unknown) => String(v ?? "").trim().toUpperCase().replace(/^(\d+)\.0+$/, "$1");
 const qty = (v: unknown) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? Math.max(0, n) : 0; };
@@ -46,12 +47,15 @@ export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map
     const group = resourceGroup(r["Resource No"]);
     if (!group) { other.add(key); diagnostic.reasons.add("Righe assegnate fuori da BI e CRM o senza risorsa NAV."); continue; }
     const sold = qty(r.Quantity), resource = code(r["Resource No"]);
+    const rawLogged = r["Ore Loggate"];
+    const parsedLogged = rawLogged == null || String(rawLogged).trim() === "" ? NaN : Number(String(rawLogged).replace(",", "."));
+    const navLogged = Number.isFinite(parsedLogged) && parsedLogged >= 0 ? parsedLogged : null;
     const previous = candidates.get(key);
-    if (previous && (previous.group !== group || Math.abs(previous.sold - sold) > 0.00001 || previous.resource !== resource)) {
+    if (previous && (previous.group !== group || Math.abs(previous.sold - sold) > 0.00001 || previous.resource !== resource || previous.navLogged !== navLogged)) {
       conflicts.add(key); continue;
     }
     if (!previous) candidates.set(key, { key, jobNo, task, row, group, resource,
-      customer: String(r["Customer Name"] ?? ""), description: String(r["Plan Description"] ?? "").trim(), sold });
+      customer: String(r["Customer Name"] ?? ""), description: String(r["Plan Description"] ?? "").trim(), sold, navLogged });
   }
   for (const k of other) if (candidates.has(k)) conflicts.add(k);
   for (const k of conflicts) {
@@ -127,10 +131,11 @@ export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record
     for (const [day, h] of remaining) if (day >= today) add(reserved, k, h);
   }
   const records = [...budgets.values()].map(job => {
-    const l = logged.get(job.key) ?? 0, r = reserved.get(job.key) ?? 0, s = settings[job.key];
+    const zdtLogged = logged.get(job.key) ?? 0;
+    const l = job.navLogged ?? zdtLogged, r = reserved.get(job.key) ?? 0, s = settings[job.key];
     const remaining = s?.remainingHours !== undefined && Number.isFinite(s.remainingHours)
       ? Math.max(0, s.remainingHours - Math.max(0, l - (s.estimatedAtLogged ?? l))) : Math.max(0, job.sold - l);
-    return { job, logged: l, reserved: r, remaining, toPlan: Math.max(0, remaining - r) };
+    return { job, logged: l, zdtLogged, reserved: r, remaining, toPlan: Math.max(0, remaining - r) };
   });
   return { records, unmatched, uncertainJobs };
 }
