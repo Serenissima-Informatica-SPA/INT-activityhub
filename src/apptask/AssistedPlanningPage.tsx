@@ -55,7 +55,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
   const record = result.records.find(r => r.job.key === selected);
   const existing = useMemo(() => existingPlanningJobs(rows ?? [], tasks), [rows, tasks]);
   const groupCounts = useMemo(() => {
-    const jobs = new Set(result.records.filter(r => r.job.group === group && (r.toPlan > 0.00001 || !!settings?.[r.job.key])).map(r => r.job.jobNo));
+    const jobs = new Set(result.records.filter(r => r.job.group === group && !r.fullyConfirmed && r.job.sold > 0).map(r => r.job.jobNo));
     const old = [...jobs].filter(j => existing.has(j)).length;
     return { all: jobs.size, new: jobs.size - old, existing: old };
   }, [result, group, settings, existing]);
@@ -64,7 +64,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
     const q = search.trim().toLowerCase();
     return result.records.filter(r => r.job.group === group &&
       (presence === "all" || (presence === "existing") === existing.has(r.job.jobNo)) &&
-      (showCovered || !!q || r.toPlan > 0.00001 || !!settings?.[r.job.key] || r.job.key === selected) &&
+      (showCovered || !!q || (!r.fullyConfirmed && r.job.sold > 0) || r.job.key === selected) &&
       (!q || [r.job.jobNo, r.job.task, r.job.row, r.job.customer, r.job.description].join(" ").toLowerCase().includes(q)))
       .sort((a, b) => (settings?.[a.job.key]?.dueDate || "9999").localeCompare(settings?.[b.job.key]?.dueDate || "9999")
         || a.job.jobNo.localeCompare(b.job.jobNo) || a.job.task.localeCompare(b.job.task) || a.job.row.localeCompare(b.job.row));
@@ -176,15 +176,16 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
           <input aria-label="Cerca riga" placeholder="Commessa, cliente, attività o riga" value={search}
             onChange={e => { setSearch(e.target.value); setLimit(60); }} />
           <label className="assist-covered"><input type="checkbox" checked={showCovered} onChange={e => setShowCovered(e.target.checked)} />
-            Mostra anche righe senza residuo</label>
-          <p className="assist-muted">La ricerca include anche le righe senza residuo.</p>
+            Mostra anche righe interamente confermate</label>
+          <p className="assist-muted">La ricerca include anche le righe interamente confermate. Le righe solo pianificate restano visibili.</p>
           <div className="assist-list">{matching.slice(0, limit).map(r =>
             <button key={r.job.key} disabled={busy} className={selected === r.job.key ? "chosen" : ""} onClick={() => selectRow(r.job.key)}>
               <span className="assist-list-top"><strong>{r.job.jobNo}</strong>
                 <span className={existing.has(r.job.jobNo) ? "assist-badge existing" : "assist-badge new"}>{existing.has(r.job.jobNo) ? "Già presente" : "Nuova"}</span></span>
               <b>{r.job.customer}</b><span>{r.job.description || "Attività senza descrizione"}</span>
               <span className="assist-list-bottom">Task {r.job.task} · Riga {r.job.row}<strong>{fmt(r.toPlan)} h</strong></span>
-              {r.toPlan <= 0.00001 && <span className="assist-row-state">Nessun residuo da pianificare</span>}
+              {r.fullyConfirmed ? <span className="assist-row-state">Interamente confermata</span>
+                : r.toPlan <= 0.00001 && <span className="assist-row-state">Nessuna ulteriore ora da pianificare</span>}
               {(r.logged > 0 || r.reserved > 0) && <span className="assist-row-state">Riga con attività registrate o pianificate</span>}
             </button>)}</div>
           {matching.length > limit && <button onClick={() => setLimit(n => n + 60)}>Mostra altre</button>}
@@ -215,12 +216,12 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
             }}>Copia vincoli</button>
           </div>}
           <div className="assist-metrics">
-            {[["Vendute", record.job.sold], [record.job.navLogged === null ? "Loggate ZDT (NAV assente)" : "Loggate NAV", record.logged], ["Già pianificate", record.reserved],
+            {[["Vendute", record.job.sold], [record.job.navLogged === null ? "Loggate ZDT" : "Loggate NAV", record.job.navLogged ?? record.zdtLogged], ["Confermate ZDT", record.confirmed], ["Già pianificate", record.reserved],
               ["Da pianificare", Math.max(0, (draft.remainingHours ?? Math.max(0, record.job.sold - record.logged)) - record.reserved)]]
               .map(([label, value]) => <div key={label}><small>{label}</small><strong>{fmt(Number(value))} h</strong></div>)}
           </div>
-          {record.job.navLogged !== null && Math.abs(record.zdtLogged - record.logged) > 0.00001 && <p className="assist-notice">
-            Il riepilogo ZDT riporta {fmt(record.zdtLogged)} h fino a oggi. Il residuo usa le {fmt(record.logged)} h loggate NAV. Verifica la differenza prima di confermare il piano.
+          {record.job.navLogged !== null && Math.abs(record.zdtLogged - record.job.navLogged) > 0.00001 && <p className="assist-notice">
+            Il riepilogo ZDT riporta {fmt(record.zdtLogged)} h fino a oggi, NAV {fmt(record.job.navLogged)} h. Il residuo considera le ore confermate entro il loggato NAV. Verifica la differenza prima di confermare il piano.
           </p>}
           <h3 className="assist-section-title">Assegnazione e vincoli</h3>
           <fieldset disabled={busy} className="assist-fields">
@@ -238,7 +239,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
               value={partial} onChange={e => { setPartial(e.target.value); setSimulation(null); }} /></label>
             <label>Note<input value={draft.notes || ""} onChange={e => change({ notes: e.target.value })} /></label>
           </fieldset>
-          <p className="assist-muted">Il residuo automatico usa il venduto meno le ore loggate NAV. Se il dato NAV manca, usa le ore ZDT. Le ore future già pianificate sono sottratte dalla proposta.</p>
+          <p className="assist-muted">Il residuo automatico sottrae dal venduto le ore confermate ZDT entro il loggato NAV. Le ore future già pianificate sono sottratte dalla proposta.</p>
           <div className="assist-actions"><button disabled={busy} onClick={() => void save()}>Salva vincoli</button>
             <button disabled={busy} className="assist-primary" onClick={simulate}>Simula distribuzione</button></div>
           {draft.memberId && <div className="assist-result"><h2>Carico della risorsa</h2>

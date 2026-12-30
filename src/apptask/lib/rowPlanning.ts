@@ -10,7 +10,7 @@ export type RowBudget = {
   resource: string; customer: string; description: string; sold: number;
   navLogged: number | null;
 };
-export type RowRecord = { job: RowBudget; logged: number; zdtLogged: number; reserved: number; remaining: number; toPlan: number };
+export type RowRecord = { job: RowBudget; logged: number; zdtLogged: number; confirmed: number; fullyConfirmed: boolean; reserved: number; remaining: number; toPlan: number };
 const CRM = new Set(["CGSSWHOC", "CGSSWPMIC", "CGSSWRISC", "CGSWCRM", "PROGSWCRM"]);
 const code = (v: unknown) => String(v ?? "").trim().toUpperCase().replace(/^(\d+)\.0+$/, "$1");
 const qty = (v: unknown) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? Math.max(0, n) : 0; };
@@ -99,7 +99,7 @@ export function taskRowKey(task: Task, budgets: Map<string, RowBudget>): string 
 export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record<string, unknown>[], tasks: Task[],
   reconciliation: Reconciliation, today: string, settings: Record<string, PlanningSettings>,
   otherKeys: Set<string> = new Set()): { records: RowRecord[]; unmatched: number; uncertainJobs: Set<string> } {
-  const logged = new Map<string, number>(), reserved = new Map<string, number>();
+  const logged = new Map<string, number>(), confirmed = new Map<string, number>(), reserved = new Map<string, number>();
   const uncertainJobs = new Set<string>();
   const byDescription = new Map<string, string[]>();
   for (const b of budgets.values()) {
@@ -119,6 +119,7 @@ export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record
       continue;
     }
     add(day <= today ? logged : reserved, k, h);
+    if (day <= today) add(confirmed, k, Math.min(h, qty(r["Ore Confermate"])));
   }
   for (const task of tasks) {
     if (isLeaveTask(task) || task.status === "done") continue;
@@ -137,10 +138,12 @@ export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record
   }
   const records = [...budgets.values()].map(job => {
     const zdtLogged = logged.get(job.key) ?? 0;
-    const l = job.navLogged ?? zdtLogged, r = reserved.get(job.key) ?? 0, s = settings[job.key];
+    const confirmedHours = confirmed.get(job.key) ?? 0;
+    const l = Math.min(job.navLogged ?? zdtLogged, confirmedHours), r = reserved.get(job.key) ?? 0, s = settings[job.key];
     const remaining = s?.remainingHours !== undefined && Number.isFinite(s.remainingHours)
       ? Math.max(0, s.remainingHours - Math.max(0, l - (s.estimatedAtLogged ?? l))) : Math.max(0, job.sold - l);
-    return { job, logged: l, zdtLogged, reserved: r, remaining, toPlan: Math.max(0, remaining - r) };
+    return { job, logged: l, zdtLogged, confirmed: confirmedHours, fullyConfirmed: job.sold > 0 && l >= job.sold - 0.00001,
+      reserved: r, remaining, toPlan: Math.max(0, remaining - r) };
   });
   return { records, unmatched, uncertainJobs };
 }
