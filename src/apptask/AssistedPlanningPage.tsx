@@ -21,6 +21,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
   const [budgets, setBudgets] = useState<Map<string, RowBudget> | null>(null);
   const [conflicts, setConflicts] = useState(0);
   const [other, setOther] = useState(0);
+  const [otherKeys, setOtherKeys] = useState<Set<string>>(new Set());
   const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
   const [settings, setSettings] = useState<Record<string, PlanningSettings> | null>(null);
   const [group, setGroup] = useState<PlanningGroup>("BI");
@@ -41,14 +42,14 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
     let active = true;
     setError(""); setRows(null); setSettings(null); setBudgets(null);
     Promise.all([getNavJobs().then(buildRowBudgets), getActivityLogs(), loadPlanningSettings()]).then(([b, r, s]) => {
-      if (active) { setBudgets(b.budgets); setConflicts(b.conflicts); setOther(b.other); setRows(r); setSettings(s); }
+      if (active) { setBudgets(b.budgets); setConflicts(b.conflicts); setOther(b.other); setOtherKeys(b.otherKeys); setRows(r); setSettings(s); }
     }).catch(e => { if (active) setError(message(e)); });
     return () => { active = false; };
   }, [attempt]);
   const reconciliation = useMemo(() => reconcileZdt(tasks, members, rows ?? [], catalog), [tasks, members, rows, catalog]);
   const result = useMemo(() => budgets && rows && settings
-    ? rowPlanningRecords(budgets, rows, tasks, reconciliation, today, settings) : { records: [], unmatched: 0 },
-  [budgets, rows, tasks, reconciliation, today, settings]);
+    ? rowPlanningRecords(budgets, rows, tasks, reconciliation, today, settings, otherKeys) : { records: [], unmatched: 0, uncertainJobs: new Set<string>() },
+  [budgets, rows, tasks, reconciliation, today, settings, otherKeys]);
   const record = result.records.find(r => r.job.key === selected);
   const groupMembers = useMemo(() => members.filter(m => memberInPlanningGroup(m, group)), [members, group]);
   const matching = useMemo(() => {
@@ -81,6 +82,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
   };
   const valid = () => {
     if (!record || record.job.group !== group) return "Seleziona una riga del gruppo.";
+    if (result.uncertainJobs.has(record.job.jobNo)) return "Questa commessa contiene ore senza una riga NAV riconosciuta. Verifica gli abbinamenti prima di pianificare.";
     if (draft.remainingHours !== undefined && (!Number.isFinite(draft.remainingHours) || draft.remainingHours < 0)) return "La stima residua deve essere positiva o zero.";
     if (draft.lagDays !== undefined && (!Number.isInteger(draft.lagDays) || draft.lagDays < 0 || draft.lagDays > 365)) return "L’attesa deve essere tra 0 e 365 giorni lavorativi.";
     if (partial && (!Number.isFinite(Number(partial)) || Number(partial) <= 0)) return "Le ore da simulare devono essere maggiori di zero.";
@@ -162,6 +164,9 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
           <h2>{record.job.jobNo} · {record.job.customer}</h2>
           <p>{record.job.description} · Task {record.job.task} · Riga {record.job.row}</p>
           <p className="assist-muted">Gruppo {group} · Risorsa NAV {record.job.resource}</p>
+          {result.uncertainJobs.has(record.job.jobNo) && <p className="assist-error">
+            Pianificazione sospesa per questa commessa. Alcune ore ZDT o AppTask non hanno una riga NAV riconoscibile.
+          </p>}
           {settings?.[record.job.jobNo] && !settings[selected] && <div className="assist-notice">
             Esistono vincoli precedenti a livello commessa. Puoi copiarli su questa riga.
             <button disabled={busy} onClick={() => {

@@ -30,7 +30,7 @@ export function memberInPlanningGroup(member: Member, group: PlanningGroup) {
 
 // A NAV planning line is counted once. Conflicting group or quantity assignments
 // are withheld for review instead of assigning the same hours to two groups.
-export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map<string, RowBudget>; conflicts: number; other: number } {
+export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map<string, RowBudget>; conflicts: number; other: number; otherKeys: Set<string> } {
   const candidates = new Map<string, RowBudget>();
   const conflicts = new Set<string>();
   const other = new Set<string>();
@@ -48,9 +48,10 @@ export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map
     if (!previous) candidates.set(key, { key, jobNo, task, row, group, resource,
       customer: String(r["Customer Name"] ?? ""), description: String(r["Plan Description"] ?? "").trim(), sold });
   }
+  for (const k of other) if (candidates.has(k)) conflicts.add(k);
   for (const k of conflicts) candidates.delete(k);
-  for (const k of candidates.keys()) other.delete(k);
-  return { budgets: candidates, conflicts: conflicts.size, other: other.size };
+  for (const k of conflicts) other.delete(k);
+  return { budgets: candidates, conflicts: conflicts.size, other: other.size, otherKeys: other };
 }
 function dateKey(v: unknown) {
   const s = String(v ?? "").trim();
@@ -70,8 +71,10 @@ export function taskRowKey(task: Task, budgets: Map<string, RowBudget>): string 
   return matches.length === 1 ? matches[0].key : undefined;
 }
 export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record<string, unknown>[], tasks: Task[],
-  reconciliation: Reconciliation, today: string, settings: Record<string, PlanningSettings>): { records: RowRecord[]; unmatched: number } {
+  reconciliation: Reconciliation, today: string, settings: Record<string, PlanningSettings>,
+  otherKeys: Set<string> = new Set()): { records: RowRecord[]; unmatched: number; uncertainJobs: Set<string> } {
   const logged = new Map<string, number>(), reserved = new Map<string, number>();
+  const uncertainJobs = new Set<string>();
   const byDescription = new Map<string, string[]>();
   for (const b of budgets.values()) {
     if (!desc(b.description)) continue;
@@ -84,17 +87,26 @@ export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record
     const job = code(r["Codice commessa"]), day = dateKey(r.Data);
     if (!eligibleJob(job) || !day || /annullat|cancellat|cancelled|canceled/i.test(String(r["Stato Attivita"] ?? ""))) continue;
     const k = rowKey(job, r["Codice task"], r["Numero riga commessa"]), h = qty(r["Ore Loggate"] ?? r.Ore);
-    if (!budgets.has(k)) { if (h > 0) unmatched++; continue; }
+    if (otherKeys.has(k)) continue;
+    if (!budgets.has(k)) {
+      if (h > 0) { unmatched++; uncertainJobs.add(job); }
+      continue;
+    }
     add(day <= today ? logged : reserved, k, h);
   }
   for (const task of tasks) {
     if (isLeaveTask(task) || task.status === "done") continue;
+    if (task.navTask && task.navRow && otherKeys.has(rowKey(task.commessa, task.navTask, task.navRow))) continue;
     const matches = byDescription.get(code(task.commessa) + "|" + desc(task.description));
     const explicit = rowKey(task.commessa, task.navTask, task.navRow);
     const k = task.navTask && task.navRow ? (budgets.has(explicit) ? explicit : undefined)
       : matches?.length === 1 ? matches[0] : undefined;
     const remaining = reconciliation.tasks.get(task.id)?.remaining;
-    if (!k || !remaining) continue;
+    if (!k) {
+      if (remaining && [...remaining].some(([day, h]) => day >= today && h > 0.00001)) uncertainJobs.add(code(task.commessa));
+      continue;
+    }
+    if (!remaining) continue;
     for (const [day, h] of remaining) if (day >= today) add(reserved, k, h);
   }
   const records = [...budgets.values()].map(job => {
@@ -103,5 +115,5 @@ export function rowPlanningRecords(budgets: Map<string, RowBudget>, rows: Record
       ? Math.max(0, s.remainingHours - Math.max(0, l - (s.estimatedAtLogged ?? l))) : Math.max(0, job.sold - l);
     return { job, logged: l, reserved: r, remaining, toPlan: Math.max(0, remaining - r) };
   });
-  return { records, unmatched };
+  return { records, unmatched, uncertainJobs };
 }

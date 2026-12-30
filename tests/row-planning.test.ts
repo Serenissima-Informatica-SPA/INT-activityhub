@@ -28,4 +28,9 @@ const { records, unmatched } = rowPlanningRecords(budgets, [
 assert.equal(records.find(r => r.job.group === "BI")?.toPlan, 15);
 assert.equal(records.find(r => r.job.group === "CRM")?.toPlan, 9);
 assert.equal(unmatched, 1);
+const checked = rowPlanningRecords(budgets, [
+  { "Codice commessa": "CO2600123", "Codice task": "200", "Numero riga commessa": "40000", Data: "2027-01-04", "Ore Loggate": 2 }
+], [], rec, "2027-01-04", {}, new Set(["CO2600123|200|40000"]));
+assert.equal(checked.uncertainJobs.size, 0);
+assert.equal(checked.unmatched, 0);
 console.log("Row planning tests passed");
