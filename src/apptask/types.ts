@@ -7,6 +7,8 @@ export type Task = {
   client: string;
   hours: number;
   assigneeId?: string;
+  navTask?: string;
+  navRow?: string;
   startDate?: string;
   endDate?: string;
   status: TaskStatus;

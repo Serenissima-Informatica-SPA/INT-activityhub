@@ -116,7 +116,8 @@ export function reconcileZdt(tasks: Task[], members: Member[], rows: Row[], cata
     const navLines = catalog?.get(job)?.lines.filter(line => normalize(line.description) === normalize(task.description)) ?? [];
     const navKeys = new Set(navLines.filter(line => lineCode(line.task) && lineCode(line.row))
       .map(line => lineCode(line.task) + "|" + lineCode(line.row)));
-    const navKey = navKeys.size === 1 ? [...navKeys][0] : "";
+    const navKey = task.navTask && task.navRow ? lineCode(task.navTask) + "|" + lineCode(task.navRow)
+      : navKeys.size === 1 ? [...navKeys][0] : "";
     const hits: number[] = [];
     for (const i of byMemberJob.get(task.assigneeId + "|" + job) ?? []) {
       const entry = entries[i];

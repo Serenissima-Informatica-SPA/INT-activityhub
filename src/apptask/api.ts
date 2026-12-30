@@ -280,6 +280,8 @@ export async function getTasks(): Promise<Task[]> {
       endDate: t.enddate,
       teamId: t.teamid,
       assigneeId: t.assigneeid,
+      navTask: t.navtask || undefined,
+      navRow: t.navrow || undefined,
       createdAt: t.createdat
     })) as Task[];
   }
@@ -303,6 +305,8 @@ export async function createTask(payload: Partial<Task> & Pick<Task, "commessa" 
       status: payload.status || "todo",
       teamid: payload.teamId || "default",
       assigneeid: payload.assigneeId || null,
+      navtask: payload.navTask || null,
+      navrow: payload.navRow || null,
       createdat: payload.createdAt || new Date().toISOString()
     };
     const { error } = await supabase.from("tasks").insert([dbPayload]);
@@ -344,6 +348,8 @@ export async function updateTask(id: string, payload: Partial<Task>): Promise<Ta
     if (payload.endDate !== undefined) dbPayload.enddate = payload.endDate;
     if (payload.teamId !== undefined) dbPayload.teamid = payload.teamId;
     if (payload.assigneeId !== undefined) dbPayload.assigneeid = payload.assigneeId;
+    if (payload.navTask !== undefined) dbPayload.navtask = payload.navTask || null;
+    if (payload.navRow !== undefined) dbPayload.navrow = payload.navRow || null;
 
     const { data, error } = await supabase
       .from("tasks")
@@ -364,6 +370,8 @@ export async function updateTask(id: string, payload: Partial<Task>): Promise<Ta
       endDate: data.enddate,
       teamId: data.teamid,
       assigneeId: data.assigneeid,
+      navTask: data.navtask || undefined,
+      navRow: data.navrow || undefined,
       createdAt: data.createdat
     } as Task;
   }

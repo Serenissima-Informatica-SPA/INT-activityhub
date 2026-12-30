@@ -33,7 +33,11 @@ export default function TaskDetailModal({ task, members, onSave, onDelete, onClo
     }
 
     try {
-      onSave(await resolveCatalogTask(draft, task.commessa));
+      const resolved = await resolveCatalogTask(draft, task.commessa);
+      if (resolved.commessa !== task.commessa || resolved.description !== task.description) {
+        resolved.navTask = ""; resolved.navRow = "";
+      }
+      onSave(resolved);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Errore salvataggio");
     }

@@ -20,7 +20,7 @@
 .assist-metrics div { background: #edf5fa; border-radius: 9px; padding: 12px; display: grid; gap: 4px; }
 .assist-metrics small { color: #526777; }
 .assist-metrics strong { font-size: 20px; }
-.assist-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.assist-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; border: 0; padding: 0; margin: 14px 0; min-width: 0; }
 .assist-fields label { display: grid; align-content: start; gap: 5px; font-size: 14px; }
 .assist-fields input, .assist-fields select { width: 100%; min-width: 0; box-sizing: border-box; }
 .assist-wide { grid-column: 1 / -1; }

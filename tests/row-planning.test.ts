@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { buildRowBudgets, eligibleJob, memberInPlanningGroup, rowPlanningRecords } from "../src/apptask/lib/rowPlanning";
+import type { Reconciliation } from "../src/apptask/lib/zdtReconciliation";
+const row = (JobNo: string, JobPlanNo: string, resource: string, Quantity: number) => ({
+  JobNo, JobTaskNo: "200", JobPlanNo, "Resource No": resource, Quantity,
+  "Customer Name": "Cliente", "Plan Description": "Attività " + JobPlanNo
+});
+assert.equal(eligibleJob("COIG26001"), false);
+assert.equal(eligibleJob("CO2400123"), false);
+assert.equal(eligibleJob("CO2500123"), true);
+assert.equal(eligibleJob("CO2600123"), true);
+assert.equal(eligibleJob("COAS262429"), false);
+const { budgets, conflicts } = buildRowBudgets([
+  row("CO2600123", "10000", "CGSSWPOW", 20), row("CO2600123", "20000", "CGSWCRM", 12),
+  row("CO2600123", "10000", "CGSSWPOW", 20), row("CO2400123", "10000", "CGSSWPOW", 8),
+  row("CO2600123", "30000", "CGSSWPOW", 4), row("CO2600123", "30000", "CGSWCRM", 4)
+]);
+assert.equal(budgets.size, 2); assert.equal(conflicts, 1);
+assert.equal(memberInPlanningGroup({ id: "m", name: "Maria Verzotto" }, "BI"), true);
+assert.equal(memberInPlanningGroup({ id: "m", name: "Maria Verzotto" }, "CRM"), false);
+assert.equal(memberInPlanningGroup({ id: "n", name: "Nicola Micheletto" }, "CRM"), true);
+const rec: Reconciliation = { tasks: new Map(), entries: [], unresolvedResources: 0, unclassifiedScope: 0 };
+const { records, unmatched } = rowPlanningRecords(budgets, [
+  { "Codice commessa": "CO2600123", "Codice task": "200", "Numero riga commessa": "10000", Data: "2027-01-04", "Ore Loggate": 5 },
+  { "Codice commessa": "CO2600123", "Codice task": "200", "Numero riga commessa": "20000", Data: "2027-01-06", "Ore Loggate": 3 },
+  { "Codice commessa": "CO2600123", "Codice task": "200", Data: "2027-01-04", "Ore Loggate": 1 }
+], [], rec, "2027-01-04", {});
+assert.equal(records.find(r => r.job.group === "BI")?.toPlan, 15);
+assert.equal(records.find(r => r.job.group === "CRM")?.toPlan, 9);
+assert.equal(unmatched, 1);
+console.log("Row planning tests passed");
