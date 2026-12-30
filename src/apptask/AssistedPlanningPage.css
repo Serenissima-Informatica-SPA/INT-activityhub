@@ -42,6 +42,9 @@
 .assist-card-heading h2 { margin-top: 3px; }
 .assist-count { color: var(--ap-blue); background: var(--ap-soft); font-weight: 700; border-radius: 20px; padding: 4px 10px; }
 .assist-sidebar > input { width: 100%; background: #f8fbff; }
+.assist-covered { display: flex; align-items: center; gap: 7px; color: var(--ap-muted); font-size: 12px; margin-top: 10px; }
+.assist-plan .assist-covered input { accent-color: var(--ap-blue); padding: 0; }
+.assist-empty-search { display: grid; gap: 6px; padding: 12px; background: var(--ap-soft); border-radius: 9px; font-size: 13px; }
 .assist-muted { font-size: 13px; margin: 9px 0 !important; }
 .assist-list { display: grid; gap: 7px; max-height: min(65vh, 760px); overflow: auto; padding: 2px; margin: 8px -2px; }
 .assist-plan .assist-list button {

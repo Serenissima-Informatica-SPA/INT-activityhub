@@ -30,16 +30,21 @@ export function memberInPlanningGroup(member: Member, group: PlanningGroup) {
 
 // A NAV planning line is counted once. Conflicting group or quantity assignments
 // are withheld for review instead of assigning the same hours to two groups.
-export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map<string, RowBudget>; conflicts: number; other: number; otherKeys: Set<string> } {
+export type JobDiagnostic = { groups: Set<PlanningGroup>; reasons: Set<string> };
+export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map<string, RowBudget>; conflicts: number; other: number; otherKeys: Set<string>; diagnostics: Map<string, JobDiagnostic> } {
   const candidates = new Map<string, RowBudget>();
   const conflicts = new Set<string>();
   const other = new Set<string>();
+  const diagnostics = new Map<string, JobDiagnostic>();
   for (const r of rows) {
     const jobNo = code(r.JobNo), task = code(r.JobTaskNo), row = code(r.JobPlanNo);
-    if (!eligibleJob(jobNo) || !task || !row) continue;
+    if (!eligibleJob(jobNo)) continue;
+    const diagnostic = diagnostics.get(jobNo) ?? { groups: new Set<PlanningGroup>(), reasons: new Set<string>() };
+    diagnostics.set(jobNo, diagnostic);
+    if (!task || !row) { diagnostic.reasons.add("Righe senza task o numero riga NAV."); continue; }
     const key = rowKey(jobNo, task, row);
     const group = resourceGroup(r["Resource No"]);
-    if (!group) { other.add(key); continue; }
+    if (!group) { other.add(key); diagnostic.reasons.add("Righe assegnate fuori da BI e CRM o senza risorsa NAV."); continue; }
     const sold = qty(r.Quantity), resource = code(r["Resource No"]);
     const previous = candidates.get(key);
     if (previous && (previous.group !== group || Math.abs(previous.sold - sold) > 0.00001 || previous.resource !== resource)) {
@@ -49,9 +54,14 @@ export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map
       customer: String(r["Customer Name"] ?? ""), description: String(r["Plan Description"] ?? "").trim(), sold });
   }
   for (const k of other) if (candidates.has(k)) conflicts.add(k);
-  for (const k of conflicts) candidates.delete(k);
+  for (const k of conflicts) {
+    const job = candidates.get(k)?.jobNo;
+    if (job) diagnostics.get(job)?.reasons.add("Assegnazione o quantità NAV in conflitto.");
+    candidates.delete(k);
+  }
+  for (const b of candidates.values()) diagnostics.get(b.jobNo)?.groups.add(b.group);
   for (const k of conflicts) other.delete(k);
-  return { budgets: candidates, conflicts: conflicts.size, other: other.size, otherKeys: other };
+  return { budgets: candidates, conflicts: conflicts.size, other: other.size, otherKeys: other, diagnostics };
 }
 function dateKey(v: unknown) {
   const s = String(v ?? "").trim();

@@ -16,6 +16,9 @@ const { budgets, conflicts } = buildRowBudgets([
   row("CO2600123", "30000", "CGSSWPOW", 4), row("CO2600123", "30000", "CGSWCRM", 4)
 ]);
 assert.equal(budgets.size, 2); assert.equal(conflicts, 1);
+const diagnostic = buildRowBudgets([row("CO26003154", "10000", "CGSSWPOW", 28)]);
+assert.equal(diagnostic.diagnostics.get("CO26003154")?.groups.has("BI"), true);
+assert.equal(diagnostic.diagnostics.get("CO26003154")?.groups.has("CRM"), false);
 assert.equal(memberInPlanningGroup({ id: "m", name: "Maria Verzotto" }, "BI"), true);
 assert.equal(memberInPlanningGroup({ id: "m", name: "Maria Verzotto" }, "CRM"), false);
 assert.equal(memberInPlanningGroup({ id: "n", name: "Nicola Micheletto" }, "CRM"), true);

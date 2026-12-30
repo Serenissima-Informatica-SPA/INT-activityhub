@@ -7,7 +7,7 @@ import { reconcileZdt } from "./lib/zdtReconciliation";
 import { capacitySummary, earliestStart, planningHorizon, planningToday, resourceLoad, simulatePlan,
   type PlanningSettings, type Simulation } from "./lib/assistedPlanning";
 import { loadPlanningSettings, savePlanningSettings } from "./lib/assistedPlanningStore";
-import { buildRowBudgets, existingPlanningJobs, memberInPlanningGroup, rowPlanningRecords, type PlanningGroup, type RowBudget } from "./lib/rowPlanning";
+import { buildRowBudgets, eligibleJob, existingPlanningJobs, memberInPlanningGroup, rowPlanningRecords, type JobDiagnostic, type PlanningGroup, type RowBudget } from "./lib/rowPlanning";
 import { addDays, parseDate, formatDate } from "./lib/planning";
 
 type Props = { tasks: Task[]; members: Member[]; onTasksUpdate: (tasks: Task[]) => void; onCalendar: () => void };
@@ -21,6 +21,8 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
   const [conflicts, setConflicts] = useState(0);
   const [other, setOther] = useState(0);
   const [otherKeys, setOtherKeys] = useState<Set<string>>(new Set());
+  const [diagnostics, setDiagnostics] = useState<Map<string, JobDiagnostic>>(new Map());
+  const [showCovered, setShowCovered] = useState(false);
   const [rows, setRows] = useState<Record<string, unknown>[] | null>(null);
   const [settings, setSettings] = useState<Record<string, PlanningSettings> | null>(null);
   const [group, setGroup] = useState<PlanningGroup>("BI");
@@ -42,7 +44,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
     let active = true;
     setError(""); setRows(null); setSettings(null); setBudgets(null);
     Promise.all([getNavJobs().then(buildRowBudgets), getActivityLogs(), loadPlanningSettings()]).then(([b, r, s]) => {
-      if (active) { setBudgets(b.budgets); setConflicts(b.conflicts); setOther(b.other); setOtherKeys(b.otherKeys); setRows(r); setSettings(s); }
+      if (active) { setBudgets(b.budgets); setConflicts(b.conflicts); setOther(b.other); setOtherKeys(b.otherKeys); setDiagnostics(b.diagnostics); setRows(r); setSettings(s); }
     }).catch(e => { if (active) setError(message(e)); });
     return () => { active = false; };
   }, [attempt]);
@@ -62,11 +64,14 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
     const q = search.trim().toLowerCase();
     return result.records.filter(r => r.job.group === group &&
       (presence === "all" || (presence === "existing") === existing.has(r.job.jobNo)) &&
-      (r.toPlan > 0.00001 || !!settings?.[r.job.key] || r.job.key === selected) &&
+      (showCovered || !!q || r.toPlan > 0.00001 || !!settings?.[r.job.key] || r.job.key === selected) &&
       (!q || [r.job.jobNo, r.job.task, r.job.row, r.job.customer, r.job.description].join(" ").toLowerCase().includes(q)))
       .sort((a, b) => (settings?.[a.job.key]?.dueDate || "9999").localeCompare(settings?.[b.job.key]?.dueDate || "9999")
         || a.job.jobNo.localeCompare(b.job.jobNo) || a.job.task.localeCompare(b.job.task) || a.job.row.localeCompare(b.job.row));
-  }, [result, group, settings, selected, search, presence, existing]);
+  }, [result, group, settings, selected, search, presence, existing, showCovered]);
+  const searchedCode = search.trim().toUpperCase();
+  const codeSearch = /^CO[A-Z0-9]+$/.test(searchedCode);
+  const searchDiagnostic = codeSearch ? diagnostics.get(searchedCode) : undefined;
   const load = useMemo(() => draft.memberId ? resourceLoad(draft.memberId, tasks, reconciliation, today, addDays(today, 729))
     : new Map<string, number>(), [draft.memberId, tasks, reconciliation, today]);
   const now = parseDate(today);
@@ -170,17 +175,27 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
           <h2>Righe da pianificare</h2></div><span className="assist-count">{matching.length}</span></div>
           <input aria-label="Cerca riga" placeholder="Commessa, cliente, attività o riga" value={search}
             onChange={e => { setSearch(e.target.value); setLimit(60); }} />
-          <p className="assist-muted">Seleziona una riga NAV</p>
+          <label className="assist-covered"><input type="checkbox" checked={showCovered} onChange={e => setShowCovered(e.target.checked)} />
+            Mostra anche righe senza residuo</label>
+          <p className="assist-muted">La ricerca include anche le righe senza residuo.</p>
           <div className="assist-list">{matching.slice(0, limit).map(r =>
             <button key={r.job.key} disabled={busy} className={selected === r.job.key ? "chosen" : ""} onClick={() => selectRow(r.job.key)}>
               <span className="assist-list-top"><strong>{r.job.jobNo}</strong>
                 <span className={existing.has(r.job.jobNo) ? "assist-badge existing" : "assist-badge new"}>{existing.has(r.job.jobNo) ? "Già presente" : "Nuova"}</span></span>
               <b>{r.job.customer}</b><span>{r.job.description || "Attività senza descrizione"}</span>
               <span className="assist-list-bottom">Task {r.job.task} · Riga {r.job.row}<strong>{fmt(r.toPlan)} h</strong></span>
+              {r.toPlan <= 0.00001 && <span className="assist-row-state">Nessun residuo da pianificare</span>}
               {(r.logged > 0 || r.reserved > 0) && <span className="assist-row-state">Riga con attività registrate o pianificate</span>}
             </button>)}</div>
           {matching.length > limit && <button onClick={() => setLimit(n => n + 60)}>Mostra altre</button>}
-          {!matching.length && <p>Nessuna riga disponibile per il filtro.</p>}
+          {!matching.length && <div className="assist-empty-search">
+            <strong>Nessuna riga disponibile per il filtro.</strong>
+            {codeSearch && (!eligibleJob(searchedCode) ? <p>Il codice non rientra nelle commesse CO25 e successive.</p>
+              : !searchDiagnostic ? <p>La commessa non compare nel feed NAV caricato.</p>
+              : <><p>{searchDiagnostic.groups.size ? `Gruppi NAV disponibili: ${[...searchDiagnostic.groups].join(", ")}.` : "Nessuna riga NAV assegnata a BI o CRM."}</p>
+                {[...searchDiagnostic.reasons].map(reason => <p key={reason}>{reason}</p>)}
+                {searchDiagnostic.groups.has(group) && <p>Verifica il filtro Nuove / Già presenti.</p>}</>)}
+          </div>}
         </aside>
         <section className="assist-card assist-detail">{!record ? <div className="assist-empty"><span className="assist-kicker">Dettaglio pianificazione</span>
           <h2>Seleziona una riga</h2><p>Apri una riga dall’elenco per assegnare la risorsa e simulare le date.</p></div> : <>
