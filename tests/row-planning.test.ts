@@ -44,4 +44,13 @@ const hotelRecords = rowPlanningRecords(hotel.budgets, [{ "Codice commessa": "CO
 assert.equal(hotelRecords.records[0].logged, 0);
 assert.equal(hotelRecords.records[0].zdtLogged, 28);
 assert.equal(hotelRecords.records[0].toPlan, 28);
+const transfer = buildRowBudgets([
+  { ...row("CO26003154", "10000", "CGSSWPOW", 28), JobTaskNo: "500" },
+  { ...row("CO26003154", "20000", "CGSSWPOW", 8), JobTaskNo: "500", "Plan Description": "TRASFERTA 390 A/R" }
+]);
+assert.equal(transfer.budgets.size, 1);
+assert.equal(transfer.otherKeys.has("CO26003154|500|20000"), true);
+const transferRecords = rowPlanningRecords(transfer.budgets, [{ "Codice commessa": "CO26003154", "Codice task": "500",
+  "Numero riga commessa": "20000", Data: "2026-12-01", "Ore Loggate": 8 }], [], rec, "2026-12-30", {}, transfer.otherKeys);
+assert.equal(transferRecords.unmatched, 0);
 console.log("Row planning tests passed");

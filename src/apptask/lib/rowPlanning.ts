@@ -36,6 +36,7 @@ export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map
   const candidates = new Map<string, RowBudget>();
   const conflicts = new Set<string>();
   const other = new Set<string>();
+  const transfers = new Set<string>();
   const diagnostics = new Map<string, JobDiagnostic>();
   for (const r of rows) {
     const jobNo = code(r.JobNo), task = code(r.JobTaskNo), row = code(r.JobPlanNo);
@@ -44,6 +45,9 @@ export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map
     diagnostics.set(jobNo, diagnostic);
     if (!task || !row) { diagnostic.reasons.add("Righe senza task o numero riga NAV."); continue; }
     const key = rowKey(jobNo, task, row);
+    if ([r["Plan Description"], r["Detail Description"]].some(v => /\bTRASFERT[AE]\b/i.test(String(v ?? "")))) {
+      transfers.add(key); diagnostic.reasons.add("Righe di trasferta escluse dalla pianificazione."); continue;
+    }
     const group = resourceGroup(r["Resource No"]);
     if (!group) { other.add(key); diagnostic.reasons.add("Righe assegnate fuori da BI e CRM o senza risorsa NAV."); continue; }
     const sold = qty(r.Quantity), resource = code(r["Resource No"]);
@@ -65,7 +69,8 @@ export function buildRowBudgets(rows: Record<string, unknown>[]): { budgets: Map
   }
   for (const b of candidates.values()) diagnostics.get(b.jobNo)?.groups.add(b.group);
   for (const k of conflicts) other.delete(k);
-  return { budgets: candidates, conflicts: conflicts.size, other: other.size, otherKeys: other, diagnostics };
+  for (const k of transfers) { candidates.delete(k); other.add(k); }
+  return { budgets: candidates, conflicts: conflicts.size, other: other.size - transfers.size, otherKeys: other, diagnostics };
 }
 function dateKey(v: unknown) {
   const s = String(v ?? "").trim();
