@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildRowBudgets, eligibleJob, memberInPlanningGroup, rowPlanningRecords } from "../src/apptask/lib/rowPlanning";
+import { buildRowBudgets, eligibleJob, existingPlanningJobs, memberInPlanningGroup, rowPlanningRecords } from "../src/apptask/lib/rowPlanning";
 import type { Reconciliation } from "../src/apptask/lib/zdtReconciliation";
 const row = (JobNo: string, JobPlanNo: string, resource: string, Quantity: number) => ({
   JobNo, JobTaskNo: "200", JobPlanNo, "Resource No": resource, Quantity,
@@ -19,6 +19,8 @@ assert.equal(budgets.size, 2); assert.equal(conflicts, 1);
 assert.equal(memberInPlanningGroup({ id: "m", name: "Maria Verzotto" }, "BI"), true);
 assert.equal(memberInPlanningGroup({ id: "m", name: "Maria Verzotto" }, "CRM"), false);
 assert.equal(memberInPlanningGroup({ id: "n", name: "Nicola Micheletto" }, "CRM"), true);
+assert.equal(existingPlanningJobs([{ "Codice commessa": "CO2600123" }], []).has("CO2600123"), true);
+assert.equal(existingPlanningJobs([], []).has("CO2600123"), false);
 const rec: Reconciliation = { tasks: new Map(), entries: [], unresolvedResources: 0, unclassifiedScope: 0 };
 const { records, unmatched } = rowPlanningRecords(budgets, [
   { "Codice commessa": "CO2600123", "Codice task": "200", "Numero riga commessa": "10000", Data: "2027-01-04", "Ore Loggate": 5 },

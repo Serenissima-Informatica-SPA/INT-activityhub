@@ -62,6 +62,13 @@ function dateKey(v: unknown) {
 }
 const desc = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+// A job is already present if any of its activities exists in ZDT or AppTask.
+export function existingPlanningJobs(rows: Record<string, unknown>[], tasks: Task[]) {
+  const jobs = new Set<string>();
+  for (const r of rows) { const job = code(r["Codice commessa"]); if (job) jobs.add(job); }
+  for (const t of tasks) { const job = code(t.commessa); if (job) jobs.add(job); }
+  return jobs;
+}
 export function taskRowKey(task: Task, budgets: Map<string, RowBudget>): string | undefined {
   if (task.navTask && task.navRow) {
     const k = rowKey(task.commessa, task.navTask, task.navRow);

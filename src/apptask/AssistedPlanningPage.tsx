@@ -7,9 +7,8 @@ import { reconcileZdt } from "./lib/zdtReconciliation";
 import { capacitySummary, earliestStart, planningHorizon, planningToday, resourceLoad, simulatePlan,
   type PlanningSettings, type Simulation } from "./lib/assistedPlanning";
 import { loadPlanningSettings, savePlanningSettings } from "./lib/assistedPlanningStore";
-import { buildRowBudgets, memberInPlanningGroup, rowPlanningRecords, type PlanningGroup, type RowBudget } from "./lib/rowPlanning";
+import { buildRowBudgets, existingPlanningJobs, memberInPlanningGroup, rowPlanningRecords, type PlanningGroup, type RowBudget } from "./lib/rowPlanning";
 import { addDays, parseDate, formatDate } from "./lib/planning";
-import "./AssistedPlanningPage.css";
 
 type Props = { tasks: Task[]; members: Member[]; onTasksUpdate: (tasks: Task[]) => void; onCalendar: () => void };
 const fmt = (n: number) => n.toLocaleString("it-IT", { maximumFractionDigits: 2 });
@@ -30,6 +29,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
   const [simulation, setSimulation] = useState<Simulation | null>(null);
   const [partial, setPartial] = useState("");
   const [search, setSearch] = useState("");
+  const [presence, setPresence] = useState<"all" | "new" | "existing">("all");
   const [limit, setLimit] = useState(60);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
@@ -51,15 +51,22 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
     ? rowPlanningRecords(budgets, rows, tasks, reconciliation, today, settings, otherKeys) : { records: [], unmatched: 0, uncertainJobs: new Set<string>() },
   [budgets, rows, tasks, reconciliation, today, settings, otherKeys]);
   const record = result.records.find(r => r.job.key === selected);
+  const existing = useMemo(() => existingPlanningJobs(rows ?? [], tasks), [rows, tasks]);
+  const groupCounts = useMemo(() => {
+    const jobs = new Set(result.records.filter(r => r.job.group === group && (r.toPlan > 0.00001 || !!settings?.[r.job.key])).map(r => r.job.jobNo));
+    const old = [...jobs].filter(j => existing.has(j)).length;
+    return { all: jobs.size, new: jobs.size - old, existing: old };
+  }, [result, group, settings, existing]);
   const groupMembers = useMemo(() => members.filter(m => memberInPlanningGroup(m, group)), [members, group]);
   const matching = useMemo(() => {
     const q = search.trim().toLowerCase();
     return result.records.filter(r => r.job.group === group &&
+      (presence === "all" || (presence === "existing") === existing.has(r.job.jobNo)) &&
       (r.toPlan > 0.00001 || !!settings?.[r.job.key] || r.job.key === selected) &&
       (!q || [r.job.jobNo, r.job.task, r.job.row, r.job.customer, r.job.description].join(" ").toLowerCase().includes(q)))
       .sort((a, b) => (settings?.[a.job.key]?.dueDate || "9999").localeCompare(settings?.[b.job.key]?.dueDate || "9999")
         || a.job.jobNo.localeCompare(b.job.jobNo) || a.job.task.localeCompare(b.job.task) || a.job.row.localeCompare(b.job.row));
-  }, [result, group, settings, selected, search]);
+  }, [result, group, settings, selected, search, presence, existing]);
   const load = useMemo(() => draft.memberId ? resourceLoad(draft.memberId, tasks, reconciliation, today, addDays(today, 729))
     : new Map<string, number>(), [draft.memberId, tasks, reconciliation, today]);
   const now = parseDate(today);
@@ -133,37 +140,54 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
   };
   const ready = !!budgets && !!rows?.length && settings !== null && !!catalog;
   return <section className="assist-plan">
-    <header className="assist-head"><div><small>AppTask · Pianificazione</small><h1>Pianificazione assistita</h1>
-      <p>Righe NAV dal 2025, assegnate al gruppo selezionato.</p></div><button onClick={onCalendar}>Apri calendario</button></header>
-    <div className="assist-actions">{(["BI", "CRM"] as const).map(g =>
-      <button key={g} className={group === g ? "assist-primary" : ""} disabled={busy} onClick={() => changeGroup(g)}>{g}</button>)}</div>
+    <header className="assist-head">
+      <div><span className="assist-kicker">APPTask / Pianificazione</span><h1>Pianificazione assistita</h1>
+        <p>Organizza le attività per gruppo, verifica la capacità e conferma il piano.</p></div>
+      <button className="assist-secondary" onClick={onCalendar}>Apri calendario ↗</button>
+    </header>
+    <div className="assist-toolbar">
+      <div><span className="assist-label">Gruppo risorse</span><div className="assist-segment">{(["BI", "CRM"] as const).map(g =>
+        <button key={g} aria-pressed={group === g} disabled={busy} onClick={() => changeGroup(g)}>{g}</button>)}</div></div>
+      <div><span className="assist-label">Stato commessa</span><div className="assist-segment">
+        {([["all", "Tutte"], ["new", "Nuove"], ["existing", "Già presenti"]] as const).map(([v, label]) =>
+          <button key={v} aria-pressed={presence === v} disabled={busy} onClick={() => {
+            setPresence(v); setSelected(""); setDraft({}); setSimulation(null); setLimit(60);
+          }}>{label} <span>{groupCounts[v]}</span></button>)}</div></div>
+      <p className="assist-explain">Nuova significa senza attività in ZDT o AppTask. Già presente indica una commessa con almeno un’attività in uno dei due sistemi.</p>
+    </div>
     {(error || catalogError) && <div className="assist-error" role="alert">{error || "Catalogo NAV non disponibile."}
       <button onClick={() => setAttempt(n => n + 1)}>Ricarica dati</button></div>}
     {notice && <div className="assist-notice" role="status">{notice}</div>}
     {rows?.length === 0 && <p className="assist-error">Feed ZDT vuoto. Simulazione sospesa.</p>}
     {!ready && rows === null && !error && !catalogError && <p>Caricamento delle righe NAV e ZDT…</p>}
     {ready && <>
-      {(conflicts > 0 || result.unmatched > 0) && <p className="assist-error">
-        {conflicts} righe NAV con assegnazione o quantità in conflitto escluse. {result.unmatched} registrazioni ZDT senza riga NAV riconosciuta richiedono verifica.
-      </p>}
-      {other > 0 && <p className="assist-muted">{other} righe senza assegnazione BI o CRM sono escluse dalla pianificazione.</p>}
+      {(conflicts > 0 || result.unmatched > 0 || other > 0) && <details className="assist-diagnostics">
+        <summary>Controlli sui dati NAV e ZDT</summary>
+        <p>{conflicts} righe NAV in conflitto · {result.unmatched} registrazioni ZDT senza riga riconosciuta · {other} righe fuori dai gruppi BI e CRM.</p>
+      </details>}
       <div className="assist-grid">
-        <aside className="assist-card"><h2>Righe da pianificare · {group}</h2>
+        <aside className="assist-card assist-sidebar"><div className="assist-card-heading"><div><span className="assist-kicker">Elenco · {group}</span>
+          <h2>Righe da pianificare</h2></div><span className="assist-count">{matching.length}</span></div>
           <input aria-label="Cerca riga" placeholder="Commessa, cliente, attività o riga" value={search}
             onChange={e => { setSearch(e.target.value); setLimit(60); }} />
-          <p className="assist-muted">{matching.length} righe</p>
+          <p className="assist-muted">Seleziona una riga NAV</p>
           <div className="assist-list">{matching.slice(0, limit).map(r =>
             <button key={r.job.key} disabled={busy} className={selected === r.job.key ? "chosen" : ""} onClick={() => selectRow(r.job.key)}>
-              <strong>{r.job.jobNo} · {r.job.customer}</strong><span>Task {r.job.task} · riga {r.job.row} · {r.job.group}</span>
-              <span>{r.job.description} · {fmt(r.toPlan)} h da pianificare</span>
+              <span className="assist-list-top"><strong>{r.job.jobNo}</strong>
+                <span className={existing.has(r.job.jobNo) ? "assist-badge existing" : "assist-badge new"}>{existing.has(r.job.jobNo) ? "Già presente" : "Nuova"}</span></span>
+              <b>{r.job.customer}</b><span>{r.job.description || "Attività senza descrizione"}</span>
+              <span className="assist-list-bottom">Task {r.job.task} · Riga {r.job.row}<strong>{fmt(r.toPlan)} h</strong></span>
+              {(r.logged > 0 || r.reserved > 0) && <span className="assist-row-state">Riga con attività registrate o pianificate</span>}
             </button>)}</div>
           {matching.length > limit && <button onClick={() => setLimit(n => n + 60)}>Mostra altre</button>}
           {!matching.length && <p>Nessuna riga disponibile per il filtro.</p>}
         </aside>
-        <main className="assist-card">{!record ? <p>Seleziona una riga NAV per preparare il piano.</p> : <>
-          <h2>{record.job.jobNo} · {record.job.customer}</h2>
-          <p>{record.job.description} · Task {record.job.task} · Riga {record.job.row}</p>
-          <p className="assist-muted">Gruppo {group} · Risorsa NAV {record.job.resource}</p>
+        <section className="assist-card assist-detail">{!record ? <div className="assist-empty"><span className="assist-kicker">Dettaglio pianificazione</span>
+          <h2>Seleziona una riga</h2><p>Apri una riga dall’elenco per assegnare la risorsa e simulare le date.</p></div> : <>
+          <div className="assist-detail-head"><div><span className="assist-kicker">Riga NAV · {group}</span>
+            <h2>{record.job.jobNo} · {record.job.customer}</h2><p>{record.job.description}</p></div>
+            <span className={existing.has(record.job.jobNo) ? "assist-badge existing" : "assist-badge new"}>{existing.has(record.job.jobNo) ? "Già presente" : "Nuova"}</span></div>
+          <p className="assist-muted">Task {record.job.task} · Riga {record.job.row} · Risorsa NAV {record.job.resource}</p>
           {result.uncertainJobs.has(record.job.jobNo) && <p className="assist-error">
             Pianificazione sospesa per questa commessa. Alcune ore ZDT o AppTask non hanno una riga NAV riconoscibile.
           </p>}
@@ -180,6 +204,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
               ["Da pianificare", Math.max(0, (draft.remainingHours ?? Math.max(0, record.job.sold - record.logged)) - record.reserved)]]
               .map(([label, value]) => <div key={label}><small>{label}</small><strong>{fmt(Number(value))} h</strong></div>)}
           </div>
+          <h3 className="assist-section-title">Assegnazione e vincoli</h3>
           <fieldset disabled={busy} className="assist-fields">
             <label>Risorsa {group}<select value={draft.memberId || ""} onChange={e => change({ memberId: e.target.value })}>
               <option value="">Seleziona risorsa</option>{groupMembers.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -213,7 +238,7 @@ export default function AssistedPlanningPage({ tasks, members, onTasksUpdate, on
             <div className="assist-days">{simulation.allocations.map(a => <div key={a.day}><span>{displayDay(a.day)}</span><strong>{fmt(a.hours)} h</strong></div>)}</div>
             <button className="assist-primary" disabled={busy || simulation.blocked} onClick={() => void confirm()}>Conferma in AppTask</button>
           </div>}
-        </>}</main>
+        </>}</section>
       </div>
     </>}
   </section>;

@@ -4,6 +4,7 @@ import type { AppTaskRoute } from "./appTaskRoutes";
 import appStyles from "./apptask/App.css?inline";
 import uiStyles from "./apptask/ui.css?inline";
 import weekStyles from "./apptask/WeeklyCapacityView.css?inline";
+import planningStyles from "./apptask/AssistedPlanningPage.css?inline";
 
 const EmbeddedAppTask = lazy(() => import("./apptask/EmbeddedAppTask"));
 type Route = AppTaskRoute | "nuovo-task";
@@ -24,6 +25,7 @@ export default function AppTaskPage({ route, onNavigate }: {
           <style>{appStyles}</style>
           <style>{uiStyles}</style>
           <style>{weekStyles}</style>
+          <style>{planningStyles}</style>
           <style>{`:host { display: block; width: 100%; min-width: 0; color: #0f172a; font-family: system-ui, sans-serif; }
             .ui-shell { display: block; width: 100%; min-width: 0; min-height: calc(100vh - 100px); background: #f3f7fc; }
             .ui-content, .ui-page, .ui-legacy .page { width: 100%; min-width: 0; max-width: none; }
